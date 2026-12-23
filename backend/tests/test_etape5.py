@@ -55,7 +55,7 @@ TERMINE = {"role": "assistant", "content": "TERMINÉ"}
 
 def finale(code=None, lignes=(), sources=()) -> dict:
     passage = {
-        "dit": "Voici mon explication.",
+        "dit": "Voici `mon` explication.",
         "geste": "montrer",
         "emotion": "neutre",
         "lignes": list(lignes),
@@ -133,6 +133,7 @@ def test_cas_1_corriger_un_code(faux_groq, faux_outils):
     assert isinstance(reponse, MessageReponse)
     assert faux_outils == [CODE, CODE_CORRIGE]  # testé avant, puis après
     assert reponse.code == CODE_CORRIGE
+    assert reponse.passages[0].dit == "Voici mon explication."  # sans Markdown
     assert reponse.passages[0].lignes == [2]  # la ligne 99 n'existe pas
     assert [s.url for s in reponse.sources] == ["u2"]  # l'extrait 7 n'existe pas
     assert (reponse.tests_avant, reponse.tests_apres) == (ECHEC, REUSSI)

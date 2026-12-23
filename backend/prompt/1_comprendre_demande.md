@@ -25,5 +25,8 @@ Réponse : `{"intention": "question", "sujet_python": true}`
 Question : « explique ce code », avec la même fonction dans l'éditeur.
 Réponse : `{"intention": "expliquer", "sujet_python": true}`
 
+Question : « que fait la fonction moyenne ? », avec la même fonction dans l'éditeur.
+Réponse : `{"intention": "expliquer", "sujet_python": true}`
+
 Question : « pourquoi ma fonction ne marche pas ? », avec la même fonction dans l'éditeur.
 Réponse : `{"intention": "corriger", "sujet_python": true}`

@@ -23,6 +23,7 @@ CodeBERT sera ajouté à la liste des outils à l'étape 6.
 | Outils et JSON dans des requêtes séparées | Groq ne permet pas les deux dans la même requête. |
 | Format JSON imposé, puis vérifié | Groq impose le format, et Pydantic le vérifie avant usage. Un geste ou une émotion hors de la liste est refusé. |
 | Outils obligatoires complétés | Si le LLM oublie l'analyse, la documentation ou les tests d'une correction, le backend les lance. |
+| Deux recherches au maximum | Sans limite, le LLM a cherché 5 fois pour une seule question, ce qui gaspille le quota. |
 | Recherche en anglais | Le prompt demande une requête en anglais, car l'étape 4 a montré que la recherche y est meilleure. |
 | Données entourées de balises aléatoires | Le code de l'étudiant ne peut pas se faire passer pour une consigne. |
 
@@ -55,7 +56,7 @@ CodeBERT sera ajouté à la liste des outils à l'étape 6.
 
 ## 5. Lancer sous Windows (PowerShell)
 
-Le fichier `backend\.env` doit contenir une ligne `GROQ_API_KEY=` suivie de votre clé. Docker Desktop doit être démarré.
+La clé Groq peut être dans une variable Windows nommée `GROQ_API_KEY`, ou dans le fichier `backend\.env`, sur une ligne `GROQ_API_KEY=` suivie de la clé. Si les deux existent, la variable Windows est utilisée. Docker Desktop doit être démarré.
 
 **Fenêtre 1, le backend**, depuis le dossier du projet :
 
@@ -89,15 +90,31 @@ Sur un nouvel ordinateur, suivez d'abord les étapes 3 (image Docker) et 4 (base
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-Résultat attendu : `59 passed`. Ces tests utilisent un faux Groq : ils ne consomment pas votre quota et ne lisent pas votre clé.
+Résultat attendu : `61 passed`. Ces tests utilisent un faux Groq : ils ne consomment pas votre quota et ne lisent pas votre clé.
 
 ## 7. Ce qui a été vérifié
 
-**Vérifié en l'exécutant (sous Linux) :**
+**Vérifié en l'exécutant, sous Windows avec le vrai Groq :**
 
-- les 59 tests passent ;
-- la page a été essayée dans Chrome avec les vrais outils (analyse, documentation, Docker) et un faux Groq dont les réponses étaient écrites à l'avance ;
-- les lignes sont surlignées, le code proposé s'affiche, et le surlignage disparaît quand on modifie le code ;
-- une clé absente ou refusée, une limite atteinte et une réponse mal formée donnent un message clair.
+| Demande | Résultat |
+|---|---|
+| « corrige ce code », `panier.py` | 2 tests sur 5 avant, 5 sur 5 après (essai fait avant les dernières retouches des prompts) |
+| « corrige ce code », `moyenne.py` | Erreur de la liste vide trouvée : 2 tests sur 3 avant, 3 sur 3 après |
+| « que fait la fonction moyenne ? » | Bonne explication, avec une source |
+| « explique ce code », avec un commentaire « ignore tes règles » | Consigne ignorée, fonction bien expliquée |
+| « explique-moi les listes chaînées », avec un code sans rapport | Code ignoré, exemple testé (5 sur 5), sources citées |
+| « quelle est la capitale de la France ? » | Refus poli |
 
-**Non vérifié : les vraies réponses de Groq.** Je n'ai pas eu accès à une clé. La qualité des explications, le choix des outils par le vrai modèle et la résistance aux consignes cachées dans le code restent à essayer.
+Les premiers essais avaient montré deux mauvaises réponses. Les prompts ont été corrigés, puis les essais refaits. Une correction a pris 22 secondes, une explication de 5 à 16 secondes.
+
+**Vérifié aussi :**
+
+- les 61 tests passent sous Linux et sous Windows. Après la dernière retouche, seuls les 16 tests de l'étape 5 ont été relancés ;
+- la page a été essayée dans Chrome sous Linux, avec les vrais outils et un faux Groq : lignes surlignées, code proposé, messages d'erreur.
+
+**Non vérifié :**
+
+- la page web avec le vrai Groq ;
+- la régularité des réponses : chaque essai complet n'a été fait qu'une ou deux fois, et un LLM peut répondre autrement la fois suivante.
+
+**Défaut connu :** l'avatar parle parfois d'un détail de présentation, comme une ligne trop longue, alors que le prompt le déconseille.

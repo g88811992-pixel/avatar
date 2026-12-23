@@ -204,8 +204,12 @@ def _assembler(
     nb_lignes = len(enquete.code.splitlines())
     passages = [
         passage.model_copy(
-            # Un numéro de ligne inexistant est retiré
-            update={"lignes": [n for n in passage.lignes if 1 <= n <= nb_lignes]}
+            # Un numéro de ligne inexistant et les accents graves du Markdown,
+            # que la voix lirait, sont retirés
+            update={
+                "dit": passage.dit.replace("`", ""),
+                "lignes": [n for n in passage.lignes if 1 <= n <= nb_lignes],
+            }
         )
         for passage in reponse.passages
         if passage.dit.strip()
