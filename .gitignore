@@ -9,3 +9,6 @@ __pycache__/
 # Node
 node_modules/
 dist/
+
+# Documentation téléchargée et base ChromaDB : reconstruites localement
+backend/donnees/
