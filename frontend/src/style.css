@@ -1,0 +1,119 @@
+:root {
+  color-scheme: dark;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  background: #16181d;
+  color: #e8eaed;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100dvh;
+  padding: 16px;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.etat {
+  color: #ff9d8a;
+}
+
+.etat.connecte {
+  color: #7fd99a;
+}
+
+main {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 3fr 2fr;
+  gap: 12px;
+  min-height: 0;
+}
+
+.editeur,
+.avatar,
+.reponse {
+  overflow: hidden;
+  border: 1px solid #3a3f4b;
+  border-radius: 8px;
+}
+
+.tuteur {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+
+.avatar {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  color: #a5abb8;
+}
+
+.reponse {
+  max-height: 40%;
+  margin: 0;
+  padding: 12px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+.reponse.erreur {
+  border-color: #ff9d8a;
+}
+
+form {
+  display: flex;
+  gap: 8px;
+}
+
+input,
+button {
+  padding: 10px 14px;
+  border: 1px solid #3a3f4b;
+  border-radius: 8px;
+  background: #22262e;
+  color: inherit;
+  font: inherit;
+}
+
+input {
+  flex: 1;
+  min-width: 0;
+}
+
+button[type="submit"] {
+  background: #2f6fdb;
+}
+
+button:disabled {
+  opacity: 0.5;
+}
+
+/* Écran étroit : l'éditeur passe au-dessus du tuteur */
+@media (max-width: 760px) {
+  main {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr 1fr;
+  }
+}
