@@ -6,6 +6,42 @@ export interface MessageQuestion {
   code: string;
 }
 
+export interface PassageParle {
+  dit: string;
+  geste: "repos" | "expliquer" | "montrer" | "reflechir" | "feliciter" | "rire";
+  emotion: "neutre" | "joie" | "tristesse" | "detente" | "surprise";
+  lignes: number[];
+}
+
+export interface ResultatTests {
+  statut:
+    | "reussi"
+    | "echec"
+    | "aucun_test"
+    | "delai_depasse"
+    | "memoire_depassee"
+    | "interrompu"
+    | "non_execute";
+  tests: {
+    nom: string;
+    statut: "reussi" | "echec" | "erreur" | "ignore";
+    message: string;
+  }[];
+  sortie_pytest: string;
+  raison: string;
+}
+
+export interface MessageReponse {
+  type: "reponse";
+  passages: PassageParle[];
+  code: string | null;
+  sources: { titre: string; url: string }[];
+  tests_avant: ResultatTests | null;
+  tests_apres: ResultatTests | null;
+}
+
 export type MessageServeur =
   | { type: "accuse"; question: string; lignes_de_code: number }
-  | { type: "erreur"; message: string };
+  | { type: "etape"; texte: string }
+  | { type: "erreur"; message: string }
+  | MessageReponse;
