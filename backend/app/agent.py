@@ -145,13 +145,11 @@ def _reunir_les_faits(enquete: Enquete, intention: str) -> Iterator[MessageEtape
             },
         ]
 
-    # Ces outils sont obligatoires : une réponse sans faits serait inventée
+    # L'analyse et les tests d'une correction sont obligatoires. La documentation
+    # ne l'est pas : c'est le LLM qui décide de la consulter.
     if intention != "question" and enquete.analyse is None:
         yield MessageEtape(texte=ANNONCES["analyser_code"])
         enquete.analyser_code()
-    if not enquete.nb_recherches:
-        yield MessageEtape(texte=ANNONCES["rechercher_documentation"])
-        enquete.rechercher_documentation(enquete.question)
     if intention == "corriger" and not enquete.tests_demandes:
         yield MessageEtape(texte=ANNONCES["generate_tests"])
         enquete.generate_tests()
@@ -175,7 +173,8 @@ def _rediger(enquete: Enquete, intention: str) -> ReponseLLM:
                 bloc("tests", enquete.tests),
                 bloc("resultats", enquete.texte_resultats()),
             ]
-    contenu.append(bloc("documentation", enquete.texte_documentation()))
+    if enquete.nb_recherches:
+        contenu.append(bloc("documentation", enquete.texte_documentation()))
     if enquete.pannes:
         contenu.append(bloc("pannes", "\n".join(enquete.pannes)))
 

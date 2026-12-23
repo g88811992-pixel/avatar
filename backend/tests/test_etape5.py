@@ -169,6 +169,21 @@ def test_outils_oublies_appeles_par_le_backend(faux_groq, faux_outils):
     assert faux_outils == [CODE, CODE_CORRIGE]
 
 
+@pytest.mark.parametrize("code", ["", CODE])
+def test_documentation_non_consultee_si_inutile(faux_groq, monkeypatch, code):
+    recherches = []
+    monkeypatch.setattr(outils, "rechercher", lambda r: recherches.append(r) or [])
+    requetes = faux_groq(
+        reponse_json(intention="expliquer" if code else "question", sujet_python=True),
+        TERMINE,  # le LLM juge la documentation inutile
+        finale(sources=[1]),
+    )
+    *etapes, reponse = jouer("C'est quoi une boucle ?", code)
+    assert recherches == [] and reponse.sources == []
+    assert not any("documentation" in etape.texte for etape in etapes)
+    assert "<documentation" not in requetes[-1]["messages"][1]["content"]
+
+
 def test_recherches_limitees(faux_groq, monkeypatch):
     recherches = []
     monkeypatch.setattr(outils, "rechercher", lambda r: recherches.append(r) or [])
