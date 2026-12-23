@@ -23,12 +23,13 @@ CodeBERT sera ajouté à la liste des outils à l'étape 6.
 | Outils et JSON dans des requêtes séparées | Groq ne permet pas les deux dans la même requête. |
 | Format JSON imposé, puis vérifié | Groq impose le format, et Pydantic le vérifie avant usage. Un geste ou une émotion hors de la liste est refusé. |
 | Outils obligatoires complétés | Si le LLM oublie l'analyse ou les tests d'une correction, le backend les lance. |
-| Documentation consultée seulement si nécessaire | C'est le LLM qui décide. Le prompt lui donne des repères : oui pour le comportement précis d'une fonction, d'un module ou d'une exception, ou si l'étudiant demande une source ; non, en général, pour une faute de frappe, un code simple ou une notion générale. Sans recherche, la réponse n'affiche aucune source. |
+| Documentation consultée si elle améliore la réponse | C'est le LLM qui décide, à chaque question, sans que l'étudiant ait à le demander. Oui pour ce que Python définit ou encadre : fonction, module, exception, mot-clé, piège du langage, ou limite de la récursivité. Non pour une faute de frappe, un code très simple ou une notion absente de Python. Sans recherche, la réponse n'affiche aucune source. |
+| Tests du LLM contrôlés | Un test qui attend une erreur accidentelle comme `NameError` est refusé et redemandé une fois. |
 | Deux recherches au maximum | Sans limite, le LLM a cherché 5 fois pour une seule question, ce qui gaspille le quota. |
 | Recherche en anglais | Le prompt demande une requête en anglais, car l'étape 4 a montré que la recherche y est meilleure. |
 | Données entourées de balises aléatoires | Le code de l'étudiant ne peut pas se faire passer pour une consigne. |
 
-**Honnêteté sur les tests.** La phrase « Sur ton code, 1 test sur 2 réussit » est écrite par le backend à partir de pytest, jamais par le LLM. Si Docker est arrêté, l'avatar dit qu'il n'a pas pu exécuter les tests. Si un code n'a pas été testé, il le dit aussi.
+**Honnêteté sur les tests.** La phrase « Sur ton code, 1 test sur 2 réussit » est écrite par le backend à partir de pytest, jamais par le LLM. Si le LLM écrit quand même « les tests passent », le backend retire cette phrase. Si Docker est arrêté, l'avatar dit qu'il n'a pas pu exécuter les tests. Si un code n'a pas été testé, il le dit aussi.
 
 **Gestes et émotions.** Gestes : repos, expliquer, montrer, reflechir, feliciter, rire. Émotions : neutre, joie, tristesse, detente, surprise. Ces émotions existent dans l'avatar choisi. Les gestes recevront leurs animations Mixamo à l'étape 8.
 
@@ -91,7 +92,7 @@ Sur un nouvel ordinateur, suivez d'abord les étapes 3 (image Docker) et 4 (base
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-Résultat attendu : `63 passed`. Ces tests utilisent un faux Groq : ils ne consomment pas votre quota et ne lisent pas votre clé.
+Résultat attendu : `65 passed`. Ces tests utilisent un faux Groq : ils ne consomment pas votre quota et ne lisent pas votre clé.
 
 ## 7. Ce qui a été vérifié
 
@@ -99,35 +100,31 @@ Résultat attendu : `63 passed`. Ces tests utilisent un faux Groq : ils ne conso
 
 | Question | Documentation consultée |
 |---|---|
-| « que fait la méthode split avec maxsplit ? » | Oui |
-| « quelle exception lève int('abc') ? » | Oui |
-| « donne-moi la documentation officielle sur les f-strings » | Oui |
-| « explique-moi les listes chaînées » | Non |
-| « c'est quoi la récursivité ? » | Non |
-| « à quoi sert une variable ? » | Non |
+| « Explique la récursivité » | Oui, page `sys.setrecursionlimit` en source |
+| « c'est quoi un décorateur ? » | Oui |
+| « comment fonctionne une boucle for ? » | Oui, mais avec une requête mal choisie |
+| « quelle différence entre une liste et un tuple ? » | Oui |
+| « c'est quoi un générateur ? » | Oui |
+| « c'est quoi une pile ? » | Non |
+| « c'est quoi un arbre binaire ? » | Non |
+| « comment bien apprendre la programmation ? » | Non |
+| « corrige ce code », faute de frappe | Non |
+| « corrige ce code », `panier.py` | Non, alors que la valeur par défaut `[]` le justifiait |
 
-**Les réponses complètes, avec cette version :**
+**Ce que ces essais ont montré, et qui a été corrigé ensuite :**
 
-| Demande | Résultat |
-|---|---|
-| « corrige ce code », `panier.py` | 2 tests sur 5 avant, 5 sur 5 après, sans documentation |
-| « explique ce code », fonction `carre` | Bonne explication, sans documentation |
-| « que fait la méthode split avec maxsplit ? » | Bonne réponse, avec la page officielle en source |
-| « c'est quoi la récursivité ? » | Bonne explication, mais 3 tests sur 4 (voir les défauts connus) |
-
-**Vérifié avant ce changement, et non refait depuis :** la correction de `moyenne.py`, le code contenant la consigne « ignore tes règles » (consigne ignorée) et le refus d'une question hors sujet.
+- la requête sur les boucles `for`, et l'absence de recherche pour `panier.py` : les consignes ont été précisées ;
+- un test exigeait que le défaut soit toujours là, donc le code corrigé obtenait 4 sur 5 : ce genre de test est maintenant refusé par le backend ;
+- un test exigeait qu'une factorielle refuse les nombres négatifs, sans que rien ne le dise : la consigne l'interdit ;
+- le LLM avait écrit « les tests passent » avant leur exécution : le backend retire ces phrases.
 
 **Vérifié aussi :**
 
-- les 63 tests passent sous Linux et sous Windows ;
-- la page a été essayée dans Chrome sous Linux, avec les vrais outils et un faux Groq : lignes surlignées, code proposé, messages d'erreur.
+- les 65 tests passent sous Linux ;
+- la page a été essayée dans Chrome sous Linux, avec les vrais outils et un faux Groq.
 
 **Non vérifié :**
 
+- ces dernières corrections avec le vrai Groq : le quota du jour était presque épuisé ;
 - la page web avec le vrai Groq ;
 - la régularité des réponses : chaque essai n'a été fait qu'une ou deux fois, et un LLM peut répondre ou décider autrement la fois suivante.
-
-**Défauts connus :**
-
-- un test écrit par le LLM peut exiger plus que ce que l'exemple promet. Pour la récursivité, il attendait une erreur pour un nombre négatif, donc un exemple correct a obtenu 3 sur 4 ;
-- l'avatar parle parfois d'un détail de présentation, comme une ligne trop longue, alors que le prompt le déconseille.
