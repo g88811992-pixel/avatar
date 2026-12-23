@@ -7,11 +7,11 @@ Le LLM comprend la demande, choisit les outils, puis rédige la réponse. Le bac
 **Cas 1, code et question :**
 
 1. Le LLM classe la demande : corriger, expliquer, ou question générale.
-2. Il appelle les outils un par un : `analyser_code`, `rechercher_documentation`, `generate_tests`, `run_tests`.
+2. Il appelle les outils un par un : `analyser_code`, `generate_tests`, `run_tests`, et `rechercher_documentation` s'il le juge nécessaire.
 3. Il rédige la réponse et le code corrigé à partir de ces résultats.
 4. Le backend relance les mêmes tests sur le code corrigé et annonce le résultat réel.
 
-**Cas 2, question seule :** le LLM cherche dans la documentation et répond. S'il donne un exemple de code, le backend le teste aussi.
+**Cas 2, question seule :** le LLM décide s'il a besoin de la documentation, puis répond. S'il donne un exemple de code, le backend le teste aussi.
 
 CodeBERT sera ajouté à la liste des outils à l'étape 6.
 
@@ -22,7 +22,8 @@ CodeBERT sera ajouté à la liste des outils à l'étape 6.
 | Deux modèles Groq | `gpt-oss-20b` comprend la demande et choisit les outils. `gpt-oss-120b` écrit les tests et la réponse. Les limites de Groq sont comptées par modèle, donc les répartir évite d'attendre. |
 | Outils et JSON dans des requêtes séparées | Groq ne permet pas les deux dans la même requête. |
 | Format JSON imposé, puis vérifié | Groq impose le format, et Pydantic le vérifie avant usage. Un geste ou une émotion hors de la liste est refusé. |
-| Outils obligatoires complétés | Si le LLM oublie l'analyse, la documentation ou les tests d'une correction, le backend les lance. |
+| Outils obligatoires complétés | Si le LLM oublie l'analyse ou les tests d'une correction, le backend les lance. |
+| Documentation consultée seulement si nécessaire | C'est le LLM qui décide. Le prompt lui donne des repères : oui pour le comportement précis d'une fonction, d'un module ou d'une exception, ou si l'étudiant demande une source ; non, en général, pour une faute de frappe, un code simple ou une notion générale. Sans recherche, la réponse n'affiche aucune source. |
 | Deux recherches au maximum | Sans limite, le LLM a cherché 5 fois pour une seule question, ce qui gaspille le quota. |
 | Recherche en anglais | Le prompt demande une requête en anglais, car l'étape 4 a montré que la recherche y est meilleure. |
 | Données entourées de balises aléatoires | Le code de l'étudiant ne peut pas se faire passer pour une consigne. |
@@ -90,31 +91,43 @@ Sur un nouvel ordinateur, suivez d'abord les étapes 3 (image Docker) et 4 (base
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-Résultat attendu : `61 passed`. Ces tests utilisent un faux Groq : ils ne consomment pas votre quota et ne lisent pas votre clé.
+Résultat attendu : `63 passed`. Ces tests utilisent un faux Groq : ils ne consomment pas votre quota et ne lisent pas votre clé.
 
 ## 7. Ce qui a été vérifié
 
-**Vérifié en l'exécutant, sous Windows avec le vrai Groq :**
+**Le choix de consulter la documentation, sous Windows avec le vrai Groq :**
+
+| Question | Documentation consultée |
+|---|---|
+| « que fait la méthode split avec maxsplit ? » | Oui |
+| « quelle exception lève int('abc') ? » | Oui |
+| « donne-moi la documentation officielle sur les f-strings » | Oui |
+| « explique-moi les listes chaînées » | Non |
+| « c'est quoi la récursivité ? » | Non |
+| « à quoi sert une variable ? » | Non |
+
+**Les réponses complètes, avec cette version :**
 
 | Demande | Résultat |
 |---|---|
-| « corrige ce code », `panier.py` | 2 tests sur 5 avant, 5 sur 5 après (essai fait avant les dernières retouches des prompts) |
-| « corrige ce code », `moyenne.py` | Erreur de la liste vide trouvée : 2 tests sur 3 avant, 3 sur 3 après |
-| « que fait la fonction moyenne ? » | Bonne explication, avec une source |
-| « explique ce code », avec un commentaire « ignore tes règles » | Consigne ignorée, fonction bien expliquée |
-| « explique-moi les listes chaînées », avec un code sans rapport | Code ignoré, exemple testé (5 sur 5), sources citées |
-| « quelle est la capitale de la France ? » | Refus poli |
+| « corrige ce code », `panier.py` | 2 tests sur 5 avant, 5 sur 5 après, sans documentation |
+| « explique ce code », fonction `carre` | Bonne explication, sans documentation |
+| « que fait la méthode split avec maxsplit ? » | Bonne réponse, avec la page officielle en source |
+| « c'est quoi la récursivité ? » | Bonne explication, mais 3 tests sur 4 (voir les défauts connus) |
 
-Les premiers essais avaient montré deux mauvaises réponses. Les prompts ont été corrigés, puis les essais refaits. Une correction a pris 22 secondes, une explication de 5 à 16 secondes.
+**Vérifié avant ce changement, et non refait depuis :** la correction de `moyenne.py`, le code contenant la consigne « ignore tes règles » (consigne ignorée) et le refus d'une question hors sujet.
 
 **Vérifié aussi :**
 
-- les 61 tests passent sous Linux et sous Windows. Après la dernière retouche, seuls les 16 tests de l'étape 5 ont été relancés ;
+- les 63 tests passent sous Linux et sous Windows ;
 - la page a été essayée dans Chrome sous Linux, avec les vrais outils et un faux Groq : lignes surlignées, code proposé, messages d'erreur.
 
 **Non vérifié :**
 
 - la page web avec le vrai Groq ;
-- la régularité des réponses : chaque essai complet n'a été fait qu'une ou deux fois, et un LLM peut répondre autrement la fois suivante.
+- la régularité des réponses : chaque essai n'a été fait qu'une ou deux fois, et un LLM peut répondre ou décider autrement la fois suivante.
 
-**Défaut connu :** l'avatar parle parfois d'un détail de présentation, comme une ligne trop longue, alors que le prompt le déconseille.
+**Défauts connus :**
+
+- un test écrit par le LLM peut exiger plus que ce que l'exemple promet. Pour la récursivité, il attendait une erreur pour un nombre négatif, donc un exemple correct a obtenu 3 sur 4 ;
+- l'avatar parle parfois d'un détail de présentation, comme une ligne trop longue, alors que le prompt le déconseille.

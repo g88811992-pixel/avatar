@@ -48,7 +48,8 @@ def _decrire(nom: str, description: str, parametres: dict[str, str]) -> dict:
 
 OUTIL_DOCUMENTATION = _decrire(
     "rechercher_documentation",
-    "Cherche des extraits de la documentation officielle de Python.",
+    "Cherche des extraits de la documentation officielle de Python. "
+    "À appeler seulement si la réponse dépend d'un fait précis à vérifier.",
     {"requete": "Requête en anglais, avec les noms Python utiles."},
 )
 OUTILS_CODE = [
