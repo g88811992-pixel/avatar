@@ -4,6 +4,7 @@ Usage en ligne de commande, avec ou sans fichier Python :
     python -m app.agent "corrige ce code" exemples/moyenne.py
 """
 
+import re
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -206,13 +207,13 @@ def _assembler(
             # Un numéro de ligne inexistant et les accents graves du Markdown,
             # que la voix lirait, sont retirés
             update={
-                "dit": passage.dit.replace("`", ""),
+                "dit": _sans_bilan_de_tests(passage.dit.replace("`", "")),
                 "lignes": [n for n in passage.lignes if 1 <= n <= nb_lignes],
             }
         )
         for passage in reponse.passages
-        if passage.dit.strip()
     ]
+    passages = [passage for passage in passages if passage.dit]
     if not passages:
         raise ErreurLLM("Le modèle a donné une réponse vide. Reposez votre question.")
     if annonce := annoncer_tests(enquete.resultats, tests_apres, bool(reponse.code)):
@@ -230,6 +231,19 @@ def _assembler(
         sources=list(sources.values()),
         tests_avant=enquete.resultats,
         tests_apres=tests_apres,
+    )
+
+
+def _sans_bilan_de_tests(texte: str) -> str:
+    """Retire les phrases du LLM qui annoncent un bilan : seul pytest en donne un."""
+    phrases = re.split(r"(?<=[.!?])\s+", texte.strip())
+    return " ".join(
+        phrase
+        for phrase in phrases
+        if not (
+            re.search(r"\btests\b", phrase, re.IGNORECASE)
+            and re.search(r"\b(pass|réuss|échou|valid)", phrase, re.IGNORECASE)
+        )
     )
 
 

@@ -4,6 +4,7 @@ Le LLM qui choisit les outils ne reçoit qu'un court résumé de chaque résulta
 Les résultats complets sont gardés ici pour la rédaction de la réponse.
 """
 
+import ast
 import json
 import secrets
 
@@ -17,6 +18,9 @@ from app.reponse import TestsGeneres
 TAILLE_MAX_EXTRAIT = 700
 NB_MAX_EXTRAITS = 8
 NB_MAX_DIAGNOSTICS = 20
+
+# Un programme correct ne lève jamais ces erreurs : aucun test ne doit les attendre
+ERREURS_ACCIDENTELLES = {"NameError", "UnboundLocalError", "SyntaxError"}
 
 ANNONCES = {
     "analyser_code": "J'analyse le code avec ast, pylint et flake8…",
@@ -49,7 +53,7 @@ def _decrire(nom: str, description: str, parametres: dict[str, str]) -> dict:
 OUTIL_DOCUMENTATION = _decrire(
     "rechercher_documentation",
     "Cherche des extraits de la documentation officielle de Python. "
-    "À appeler seulement si la réponse dépend d'un fait précis à vérifier.",
+    "À appeler dès qu'ils peuvent rendre la réponse plus précise ou plus sûre.",
     {"requete": "Requête en anglais, avec les noms Python utiles."},
 )
 OUTILS_CODE = [
@@ -187,22 +191,34 @@ class Enquete:
 
 
 def ecrire_tests(question: str, code: str, analyse: str) -> str:
-    """Demande des tests au LLM et vérifie leur syntaxe, sans les exécuter ici."""
-    tests = demander_json(
-        "4_generer_tests",
-        "\n\n".join(
-            [
-                bloc("question", question),
-                bloc("code", numeroter(code)),
-                bloc("analyse", analyse),
-            ]
-        ),
-        TestsGeneres,
-        modele=MODELE_PRINCIPAL,
-        jetons_max=2000,
-    ).tests
+    """Demande des tests au LLM et les vérifie, sans les exécuter ici."""
+    contenu = "\n\n".join(
+        [
+            bloc("question", question),
+            bloc("code", numeroter(code)),
+            bloc("analyse", analyse),
+        ]
+    )
+    for _ in range(2):
+        tests = demander_json(
+            "4_generer_tests",
+            contenu,
+            TestsGeneres,
+            modele=MODELE_PRINCIPAL,
+            jetons_max=2000,
+        ).tests
+        if _tests_acceptables(tests):
+            return tests
+    raise ErreurLLM("les tests proposés contiennent une erreur.")
+
+
+def _tests_acceptables(tests: str) -> bool:
+    """Refuse un fichier invalide, ou un test qui exige que le défaut soit présent."""
     try:
-        compile(tests, "<tests>", "exec", dont_inherit=True)
-    except (SyntaxError, ValueError) as erreur:
-        raise ErreurLLM("les tests proposés contiennent une erreur.") from erreur
-    return tests
+        arbre = ast.parse(tests)
+    except (SyntaxError, ValueError):
+        return False
+    return not any(
+        isinstance(noeud, ast.Name) and noeud.id in ERREURS_ACCIDENTELLES
+        for noeud in ast.walk(arbre)
+    )

@@ -184,6 +184,23 @@ def test_documentation_non_consultee_si_inutile(faux_groq, monkeypatch, code):
     assert "<documentation" not in requetes[-1]["messages"][1]["content"]
 
 
+def test_tests_qui_exigent_le_defaut_refuses(faux_groq):
+    mauvais = TESTS + "\ndef test_bug():\n    with pytest.raises(NameError):\n        f()\n"
+    faux_groq(reponse_json(tests=mauvais), reponse_json(tests=TESTS))
+    assert outils.ecrire_tests("corrige", CODE, "") == TESTS
+
+    faux_groq(reponse_json(tests=mauvais), reponse_json(tests="def ("))
+    with pytest.raises(llm.ErreurLLM):
+        outils.ecrire_tests("corrige", CODE, "")
+
+
+def test_bilan_de_tests_invente_retire():
+    texte = "Le nom est corrigé. Le programme marche et les tests passent."
+    assert agent._sans_bilan_de_tests(texte) == "Le nom est corrigé."
+    explication = "Le test de la liste vide échoue à cause de la division."
+    assert agent._sans_bilan_de_tests(explication) == explication
+
+
 def test_recherches_limitees(faux_groq, monkeypatch):
     recherches = []
     monkeypatch.setattr(outils, "rechercher", lambda r: recherches.append(r) or [])
