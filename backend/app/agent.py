@@ -37,6 +37,7 @@ from app.reponse import Demande, PassageParle, ReponseLLM
 
 # Empêche le LLM d'appeler des outils sans fin
 NB_MAX_APPELS = 6
+NB_MAX_RECHERCHES = 2
 
 HORS_SUJET = PassageParle(
     dit="Je suis un tuteur Python, je ne peux pas t'aider sur ce sujet. "
@@ -65,9 +66,10 @@ def _parcours(demande: MessageQuestion) -> Iterator[MessageEtape | MessageRepons
     yield MessageEtape(texte="Je lis ta demande…")
     comprise = demander_json(
         "1_comprendre_demande",
-        bloc("question", demande.question)
+        # La question vient en dernier : c'est elle qu'il faut classer
+        bloc("code", numeroter(code) or "(éditeur vide)")
         + "\n\n"
-        + bloc("code", numeroter(code) or "(éditeur vide)"),
+        + bloc("question", demande.question),
         Demande,
         modele=MODELE_RAPIDE,
         jetons_max=600,
@@ -99,7 +101,6 @@ def _parcours(demande: MessageQuestion) -> Iterator[MessageEtape | MessageRepons
 def _reunir_les_faits(enquete: Enquete, intention: str) -> Iterator[MessageEtape]:
     """Laisse le LLM appeler les outils, puis complète ce qu'il a oublié."""
     outils = [OUTIL_DOCUMENTATION] if intention == "question" else OUTILS_CODE
-    permis = {outil["function"]["name"] for outil in outils}
     contenu = [f"Intention : {intention}", bloc("question", enquete.question)]
     if intention != "question":
         contenu.append(bloc("code", numeroter(enquete.code)))
@@ -109,6 +110,11 @@ def _reunir_les_faits(enquete: Enquete, intention: str) -> Iterator[MessageEtape
     ]
 
     for _ in range(NB_MAX_APPELS):
+        if enquete.nb_recherches >= NB_MAX_RECHERCHES:
+            outils = [outil for outil in outils if outil is not OUTIL_DOCUMENTATION]
+        if not outils:
+            break
+        permis = {outil["function"]["name"] for outil in outils}
         message = demander_outil(messages, outils)
         if message is None or not message.tool_calls:
             break
@@ -143,7 +149,7 @@ def _reunir_les_faits(enquete: Enquete, intention: str) -> Iterator[MessageEtape
     if intention != "question" and enquete.analyse is None:
         yield MessageEtape(texte=ANNONCES["analyser_code"])
         enquete.analyser_code()
-    if not enquete.recherche_faite:
+    if not enquete.nb_recherches:
         yield MessageEtape(texte=ANNONCES["rechercher_documentation"])
         enquete.rechercher_documentation(enquete.question)
     if intention == "corriger" and not enquete.tests_demandes:

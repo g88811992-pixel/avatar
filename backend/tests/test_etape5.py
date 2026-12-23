@@ -168,6 +168,34 @@ def test_outils_oublies_appeles_par_le_backend(faux_groq, faux_outils):
     assert faux_outils == [CODE, CODE_CORRIGE]
 
 
+def test_recherches_limitees(faux_groq, monkeypatch):
+    recherches = []
+    monkeypatch.setattr(outils, "rechercher", lambda r: recherches.append(r) or [])
+    faux_groq(
+        reponse_json(intention="question", sujet_python=True),
+        appel("rechercher_documentation", requete="linked list"),
+        appel("rechercher_documentation", requete="node class"),
+        finale(),  # après deux recherches, la réponse est rédigée
+    )
+    assert isinstance(jouer("Les listes chaînées ?")[-1], MessageReponse)
+    assert recherches == ["linked list", "node class"]
+
+
+def test_recherches_limitees_sans_bloquer_les_tests(faux_groq, faux_outils):
+    requetes = faux_groq(
+        reponse_json(intention="corriger", sujet_python=True),
+        appel("rechercher_documentation", requete="a"),
+        appel("rechercher_documentation", requete="b"),
+        appel("generate_tests"),
+        reponse_json(tests=TESTS),
+        TERMINE,
+        finale(CODE_CORRIGE),
+    )
+    assert jouer("corrige", CODE)[-1].tests_apres == REUSSI
+    noms = [o["function"]["name"] for o in requetes[3]["tools"]]
+    assert "rechercher_documentation" not in noms and "generate_tests" in noms
+
+
 def test_cas_2_exemple_teste(faux_groq, faux_outils):
     faux_groq(
         reponse_json(intention="question", sujet_python=True),

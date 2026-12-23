@@ -93,7 +93,7 @@ class Enquete:
         self.code = code
         self.analyse: ResultatAnalyse | None = None
         self.extraits: list[PassageTrouve] = []
-        self.recherche_faite = False
+        self.nb_recherches = 0
         self.tests: str | None = None
         self.tests_demandes = False
         self.resultats: ResultatTests | None = None
@@ -124,7 +124,7 @@ class Enquete:
         return self.texte_analyse()
 
     def rechercher_documentation(self, requete: str) -> str:
-        self.recherche_faite = True
+        self.nb_recherches += 1
         try:
             trouves = rechercher(requete)
         except BaseAbsente as erreur:
