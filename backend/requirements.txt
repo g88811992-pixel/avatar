@@ -15,6 +15,10 @@ transformers==5.27.1
 torch==2.16.0
 chromadb==1.5.9
 
+# Étape 5 : LLM
+groq==1.7.0
+pydantic-settings==2.16.4
+
 # Tests du backend
 pytest==9.2.0
 httpx2==2.18.1

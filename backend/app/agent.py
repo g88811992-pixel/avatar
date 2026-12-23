@@ -1,0 +1,274 @@
+"""L'agent : il suit les deux parcours, de la question à la réponse vérifiée.
+
+Usage en ligne de commande, avec ou sans fichier Python :
+    python -m app.agent "corrige ce code" exemples/moyenne.py
+"""
+
+import sys
+from collections.abc import Iterator
+from pathlib import Path
+
+from app.execution_tests import ResultatTests, executer_tests
+from app.llm import (
+    MODELE_PRINCIPAL,
+    MODELE_RAPIDE,
+    ErreurLLM,
+    charger_prompt,
+    demander_json,
+    demander_outil,
+)
+from app.messages import (
+    MessageErreur,
+    MessageEtape,
+    MessageQuestion,
+    MessageReponse,
+    Source,
+)
+from app.outils import (
+    ANNONCES,
+    OUTIL_DOCUMENTATION,
+    OUTILS_CODE,
+    Enquete,
+    bloc,
+    ecrire_tests,
+    numeroter,
+)
+from app.reponse import Demande, PassageParle, ReponseLLM
+
+# Empêche le LLM d'appeler des outils sans fin
+NB_MAX_APPELS = 6
+
+HORS_SUJET = PassageParle(
+    dit="Je suis un tuteur Python, je ne peux pas t'aider sur ce sujet. "
+    "Pose-moi une question sur Python ou sur ton programme.",
+    geste="expliquer",
+    emotion="neutre",
+    lignes=[],
+)
+
+
+def repondre(
+    demande: MessageQuestion,
+) -> Iterator[MessageEtape | MessageReponse | MessageErreur]:
+    """Produit les messages à envoyer : les étapes en cours, puis la réponse.
+
+    Chaque étape est bloquante : le WebSocket la lance avec asyncio.to_thread.
+    """
+    try:
+        yield from _parcours(demande)
+    except ErreurLLM as erreur:
+        yield MessageErreur(message=str(erreur))
+
+
+def _parcours(demande: MessageQuestion) -> Iterator[MessageEtape | MessageReponse]:
+    code = demande.code if demande.code.strip() else ""
+    yield MessageEtape(texte="Je lis ta demande…")
+    comprise = demander_json(
+        "1_comprendre_demande",
+        bloc("question", demande.question)
+        + "\n\n"
+        + bloc("code", numeroter(code) or "(éditeur vide)"),
+        Demande,
+        modele=MODELE_RAPIDE,
+        jetons_max=600,
+    )
+    if not comprise.sujet_python:
+        yield MessageReponse(passages=[HORS_SUJET])
+        return
+
+    # Sans code, il n'y a rien à corriger : le LLM demandera de le coller
+    intention = comprise.intention if code else "question"
+    enquete = Enquete(demande.question, code)
+    yield from _reunir_les_faits(enquete, intention)
+
+    yield MessageEtape(texte="Je rédige ma réponse…")
+    reponse = _rediger(enquete, intention)
+
+    tests_apres = None
+    if reponse.code:
+        if intention == "question":
+            yield MessageEtape(texte="Je vérifie mon exemple avec des tests…")
+            tests_apres = _tester_exemple(enquete, reponse.code)
+        elif enquete.tests:
+            yield MessageEtape(texte="Je teste le code corrigé…")
+            tests_apres = executer_tests(reponse.code, enquete.tests)
+
+    yield _assembler(enquete, reponse, tests_apres)
+
+
+def _reunir_les_faits(enquete: Enquete, intention: str) -> Iterator[MessageEtape]:
+    """Laisse le LLM appeler les outils, puis complète ce qu'il a oublié."""
+    outils = [OUTIL_DOCUMENTATION] if intention == "question" else OUTILS_CODE
+    permis = {outil["function"]["name"] for outil in outils}
+    contenu = [f"Intention : {intention}", bloc("question", enquete.question)]
+    if intention != "question":
+        contenu.append(bloc("code", numeroter(enquete.code)))
+    messages: list = [
+        {"role": "system", "content": charger_prompt("2_choisir_outils")},
+        {"role": "user", "content": "\n\n".join(contenu)},
+    ]
+
+    for _ in range(NB_MAX_APPELS):
+        message = demander_outil(messages, outils)
+        if message is None or not message.tool_calls:
+            break
+        # Un seul appel par tour : ce modèle ne gère pas les appels parallèles
+        appel = message.tool_calls[0]
+        nom = appel.function.name
+        if nom in permis:
+            yield MessageEtape(texte=ANNONCES[nom])
+            resultat = enquete.appeler(nom, appel.function.arguments)
+        else:
+            resultat = f"Erreur : l'outil {nom} n'est pas proposé."
+        messages += [
+            {
+                "role": "assistant",
+                "tool_calls": [
+                    {
+                        "id": appel.id,
+                        "type": "function",
+                        "function": {"name": nom, "arguments": appel.function.arguments},
+                    }
+                ],
+            },
+            {
+                "role": "tool",
+                "tool_call_id": appel.id,
+                "name": nom,
+                "content": bloc("resultat", resultat),
+            },
+        ]
+
+    # Ces outils sont obligatoires : une réponse sans faits serait inventée
+    if intention != "question" and enquete.analyse is None:
+        yield MessageEtape(texte=ANNONCES["analyser_code"])
+        enquete.analyser_code()
+    if not enquete.recherche_faite:
+        yield MessageEtape(texte=ANNONCES["rechercher_documentation"])
+        enquete.rechercher_documentation(enquete.question)
+    if intention == "corriger" and not enquete.tests_demandes:
+        yield MessageEtape(texte=ANNONCES["generate_tests"])
+        enquete.generate_tests()
+    if enquete.tests is not None and enquete.resultats is None:
+        yield MessageEtape(texte=ANNONCES["run_tests"])
+        enquete.run_tests()
+
+
+def _rediger(enquete: Enquete, intention: str) -> ReponseLLM:
+    """Demande la réponse au LLM, à partir des faits réunis."""
+    contenu = [bloc("question", enquete.question)]
+    if intention != "question":
+        contenu = [
+            f"Intention : {intention}",
+            *contenu,
+            bloc("code", numeroter(enquete.code)),
+            bloc("analyse", enquete.texte_analyse()),
+        ]
+        if enquete.tests:
+            contenu += [
+                bloc("tests", enquete.tests),
+                bloc("resultats", enquete.texte_resultats()),
+            ]
+    contenu.append(bloc("documentation", enquete.texte_documentation()))
+    if enquete.pannes:
+        contenu.append(bloc("pannes", "\n".join(enquete.pannes)))
+
+    return demander_json(
+        "3_repondre_question" if intention == "question" else "5_reponse_finale",
+        "\n\n".join(contenu),
+        ReponseLLM,
+        modele=MODELE_PRINCIPAL,
+        jetons_max=3000,
+    )
+
+
+def _tester_exemple(enquete: Enquete, code: str) -> ResultatTests | None:
+    """Teste l'exemple du LLM. None : les tests n'ont pas pu être écrits."""
+    try:
+        tests = ecrire_tests(enquete.question, code, "Analyse non faite.")
+    except ErreurLLM:
+        return None
+    return executer_tests(code, tests)
+
+
+def _assembler(
+    enquete: Enquete, reponse: ReponseLLM, tests_apres: ResultatTests | None
+) -> MessageReponse:
+    """Vérifie ce que dit le LLM et ajoute les résultats réels des tests."""
+    nb_lignes = len(enquete.code.splitlines())
+    passages = [
+        passage.model_copy(
+            # Un numéro de ligne inexistant est retiré
+            update={"lignes": [n for n in passage.lignes if 1 <= n <= nb_lignes]}
+        )
+        for passage in reponse.passages
+        if passage.dit.strip()
+    ]
+    if not passages:
+        raise ErreurLLM("Le modèle a donné une réponse vide. Reposez votre question.")
+    if annonce := annoncer_tests(enquete.resultats, tests_apres, bool(reponse.code)):
+        passages.append(annonce)
+
+    # Plusieurs extraits peuvent venir de la même page : une seule source suffit
+    sources = {
+        e.url: Source(titre=e.titre, url=e.url)
+        for i, e in enumerate(enquete.extraits, start=1)
+        if i in reponse.sources
+    }
+    return MessageReponse(
+        passages=passages,
+        code=reponse.code or None,
+        sources=list(sources.values()),
+        tests_avant=enquete.resultats,
+        tests_apres=tests_apres,
+    )
+
+
+def _raconter(resultat: ResultatTests, sujet: str) -> str:
+    """Décrit un résultat réel en une phrase."""
+    if resultat.statut == "non_execute":
+        return f"Je n'ai pas pu exécuter les tests sur {sujet}. {resultat.raison}"
+    if resultat.statut == "delai_depasse":
+        return f"J'ai arrêté les tests sur {sujet}, car ils duraient trop longtemps."
+    if resultat.statut == "memoire_depassee":
+        return f"J'ai arrêté les tests sur {sujet}, car ils utilisaient trop de mémoire."
+    if resultat.statut in ("aucun_test", "interrompu"):
+        return f"Les tests sur {sujet} n'ont pas donné de résultat."
+    total = len(resultat.tests)
+    reussis = sum(test.statut == "reussi" for test in resultat.tests)
+    return f"Sur {sujet}, {reussis} test{'s' if reussis > 1 else ''} sur {total} " + (
+        "réussissent." if reussis > 1 else "réussit."
+    )
+
+
+def annoncer_tests(
+    avant: ResultatTests | None, apres: ResultatTests | None, code_propose: bool
+) -> PassageParle | None:
+    """Écrit la phrase sur les tests à partir de l'exécution réelle, sans le LLM."""
+    phrases = []
+    if avant:
+        phrases.append(_raconter(avant, "ton code"))
+    if apres:
+        phrases.append(_raconter(apres, "le code que je propose"))
+    elif code_propose:
+        phrases.append("Attention, je n'ai pas testé le code que je propose.")
+    if not phrases:
+        return None
+    succes = apres is not None and apres.statut == "reussi"
+    return PassageParle(
+        dit=" ".join(phrases),
+        geste="feliciter" if succes else "expliquer",
+        emotion="joie" if succes else "neutre",
+        lignes=[],
+    )
+
+
+if __name__ == "__main__":
+    if len(sys.argv) not in (2, 3):
+        sys.exit('Usage : python -m app.agent "Votre question" [mon_code.py]')
+    if hasattr(sys.stdout, "reconfigure"):
+        # Évite les accents illisibles dans la console Windows
+        sys.stdout.reconfigure(encoding="utf-8")
+    source = Path(sys.argv[2]).read_text(encoding="utf-8-sig") if sys.argv[2:] else ""
+    for etape in repondre(MessageQuestion(type="question", question=sys.argv[1], code=source)):
+        print(etape.model_dump_json(indent=2))

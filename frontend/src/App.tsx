@@ -1,6 +1,7 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { EditeurCode } from "./EditeurCode";
-import type { MessageServeur } from "./messages";
+import type { MessageReponse, MessageServeur } from "./messages";
+import { Reponse } from "./Reponse";
 import { useServeur } from "./useServeur";
 
 // Exemple de départ : la fonction échoue si la liste est vide
@@ -11,25 +12,51 @@ const CODE_INITIAL = `def moyenne(notes):
     return total / len(notes)
 `;
 
-function texteDuMessage(message: MessageServeur): string {
-  if (message.type === "erreur") return message.message;
-  const code =
-    message.lignes_de_code > 0
-      ? `avec ${message.lignes_de_code} ligne(s) de code`
-      : "sans code";
-  return `Le serveur a bien reçu « ${message.question} », ${code}.`;
-}
-
 export function App() {
   const [code, setCode] = useState(CODE_INITIAL);
   const [question, setQuestion] = useState("");
-  const [reponse, setReponse] = useState<MessageServeur | null>(null);
-  const { connecte, envoyer } = useServeur(setReponse);
+  const [reponse, setReponse] = useState<MessageReponse | null>(null);
+  const [erreur, setErreur] = useState("");
+  // Travail en cours sur le serveur. Vide : aucune demande en attente
+  const [etape, setEtape] = useState("");
+  // Les numéros de ligne ne valent que pour le code envoyé
+  const [codeModifie, setCodeModifie] = useState(false);
+
+  const recevoir = (message: MessageServeur) => {
+    if (message.type === "accuse") {
+      setEtape("Demande reçue…");
+    } else if (message.type === "etape") {
+      setEtape(message.texte);
+    } else {
+      setEtape("");
+      if (message.type === "erreur") setErreur(message.message);
+      else setReponse(message);
+    }
+  };
+  const { connecte, envoyer } = useServeur(recevoir);
+
+  useEffect(() => {
+    // Connexion coupée : la réponse attendue n'arrivera plus
+    if (!connecte) setEtape("");
+  }, [connecte]);
 
   const soumettre = (evenement: FormEvent) => {
     evenement.preventDefault();
-    if (envoyer({ type: "question", question, code })) setQuestion("");
+    if (!envoyer({ type: "question", question, code })) return;
+    setQuestion("");
+    setReponse(null);
+    setErreur("");
+    setCodeModifie(false);
+    setEtape("Envoi…");
   };
+
+  const lignes = useMemo(
+    () =>
+      codeModifie
+        ? []
+        : [...new Set(reponse?.passages.flatMap((passage) => passage.lignes))],
+    [reponse, codeModifie],
+  );
 
   return (
     <div className="page">
@@ -41,19 +68,42 @@ export function App() {
       </header>
 
       <main>
-        <section className="editeur" aria-label="Code de l'étudiant">
-          <EditeurCode code={code} surChangement={setCode} />
-        </section>
+        <div className="codes">
+          <section className="editeur" aria-label="Code de l'étudiant">
+            <EditeurCode
+              code={code}
+              titre="Éditeur de code Python"
+              lignes={lignes}
+              surChangement={(valeur) => {
+                setCode(valeur);
+                setCodeModifie(true);
+              }}
+            />
+          </section>
+          {reponse?.code && (
+            <>
+              <h2>Code proposé par le tuteur</h2>
+              <section className="editeur" aria-label="Code proposé">
+                <EditeurCode code={reponse.code} titre="Code proposé" />
+              </section>
+            </>
+          )}
+        </div>
 
         <section className="tuteur" aria-label="Tuteur">
           {/* L'avatar 3D prendra cette place à l'étape 8 */}
           <div className="avatar">Avatar 3D (étape 8)</div>
-          <p
-            className={reponse?.type === "erreur" ? "reponse erreur" : "reponse"}
+          <div
+            className={erreur ? "reponse erreur" : "reponse"}
             aria-live="polite"
           >
-            {reponse ? texteDuMessage(reponse) : "Posez une question sur Python."}
-          </p>
+            {etape && <p className="etape">{etape}</p>}
+            {erreur && <p>{erreur}</p>}
+            {reponse && <Reponse reponse={reponse} />}
+            {!etape && !erreur && !reponse && (
+              <p>Posez une question sur Python ou sur votre code.</p>
+            )}
+          </div>
         </section>
       </main>
 
@@ -69,7 +119,10 @@ export function App() {
         <button type="button" disabled title="Disponible à l'étape 7">
           Micro
         </button>
-        <button type="submit" disabled={!connecte || !question.trim()}>
+        <button
+          type="submit"
+          disabled={!connecte || etape !== "" || !question.trim()}
+        >
           Envoyer
         </button>
       </form>

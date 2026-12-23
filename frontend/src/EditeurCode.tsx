@@ -1,6 +1,7 @@
 import Editor, { loader } from "@monaco-editor/react";
 import * as monaco from "monaco-editor";
 import EditorWorker from "monaco-editor/editor/editor.worker?worker";
+import { useEffect, useState } from "react";
 
 // Par défaut, @monaco-editor/react télécharge Monaco depuis un CDN.
 // On utilise plutôt la version installée par npm, dont le numéro est fixé.
@@ -9,22 +10,54 @@ loader.config({ monaco });
 
 interface Props {
   code: string;
-  surChangement: (code: string) => void;
+  titre: string;
+  /** Absent : l'éditeur est en lecture seule. */
+  surChangement?: (code: string) => void;
+  /** Numéros des lignes à surligner, à partir de 1. */
+  lignes?: number[];
 }
 
-export function EditeurCode({ code, surChangement }: Props) {
+const AUCUNE_LIGNE: number[] = [];
+
+export function EditeurCode({
+  code,
+  titre,
+  surChangement,
+  lignes = AUCUNE_LIGNE,
+}: Props) {
+  const [editeur, setEditeur] =
+    useState<monaco.editor.IStandaloneCodeEditor | null>(null);
+
+  useEffect(() => {
+    if (!editeur || lignes.length === 0) return;
+    const surlignage = editeur.createDecorationsCollection(
+      lignes.map((ligne) => ({
+        range: new monaco.Range(ligne, 1, ligne, 1),
+        options: {
+          isWholeLine: true,
+          className: "ligne-en-cause",
+          linesDecorationsClassName: "marge-en-cause",
+        },
+      })),
+    );
+    editeur.revealLineInCenterIfOutsideViewport(Math.min(...lignes));
+    return () => surlignage.clear();
+  }, [editeur, lignes]);
+
   return (
     <Editor
       language="python"
       theme="vs-dark"
       value={code}
-      onChange={(valeur) => surChangement(valeur ?? "")}
+      onChange={(valeur) => surChangement?.(valeur ?? "")}
+      onMount={setEditeur}
       loading="Chargement de l'éditeur…"
       options={{
-        ariaLabel: "Éditeur de code Python",
+        ariaLabel: titre,
         automaticLayout: true,
         fontSize: 14,
         minimap: { enabled: false },
+        readOnly: !surChangement,
         scrollBeyondLastLine: false,
         tabSize: 4,
       }}

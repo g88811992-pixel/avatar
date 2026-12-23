@@ -32,6 +32,15 @@ h1 {
   font-size: 1.25rem;
 }
 
+h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+a {
+  color: #8ab4f8;
+}
+
 .etat {
   color: #ff9d8a;
 }
@@ -48,6 +57,29 @@ main {
   min-height: 0;
 }
 
+.codes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.codes .editeur {
+  flex: 1;
+  min-height: 0;
+}
+
+/* Lignes désignées par le tuteur dans le code de l'étudiant */
+.ligne-en-cause {
+  background: rgb(255 120 90 / 25%);
+}
+
+.marge-en-cause {
+  width: 4px !important;
+  background: #ff785a;
+}
+
 .editeur,
 .avatar,
 .reponse {
@@ -60,22 +92,59 @@ main {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-width: 0;
   min-height: 0;
 }
 
 .avatar {
   display: grid;
   flex: 1;
+  min-height: 120px;
   place-items: center;
   color: #a5abb8;
 }
 
 .reponse {
-  max-height: 40%;
-  margin: 0;
+  max-height: 60%;
   padding: 12px;
   overflow-y: auto;
   overflow-wrap: anywhere;
+}
+
+.reponse > p {
+  margin: 0 0 10px;
+}
+
+.reponse ul {
+  margin: 6px 0;
+  padding-left: 20px;
+}
+
+.reponse details {
+  margin-bottom: 10px;
+}
+
+.reponse pre {
+  overflow-x: auto;
+  font-size: 0.8rem;
+}
+
+.etape {
+  color: #a5abb8;
+}
+
+ul.tests {
+  padding: 0;
+  list-style: none;
+}
+
+.tests .reussi {
+  color: #7fd99a;
+}
+
+.tests .echec,
+.tests .erreur {
+  color: #ff9d8a;
 }
 
 .reponse.erreur {

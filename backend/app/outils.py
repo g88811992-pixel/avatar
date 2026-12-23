@@ -1,0 +1,207 @@
+"""Outils que le LLM peut appeler (tool calling), et faits qu'ils réunissent.
+
+Le LLM qui choisit les outils ne reçoit qu'un court résumé de chaque résultat.
+Les résultats complets sont gardés ici pour la rédaction de la réponse.
+"""
+
+import json
+import secrets
+
+from app.analyse_statique import ResultatAnalyse, analyser
+from app.execution_tests import ResultatTests, executer_tests
+from app.llm import MODELE_PRINCIPAL, ErreurLLM, demander_json
+from app.rag.recherche import BaseAbsente, PassageTrouve, rechercher
+from app.reponse import TestsGeneres
+
+# Limite la taille des requêtes : Groq compte les jetons à la minute
+TAILLE_MAX_EXTRAIT = 700
+NB_MAX_EXTRAITS = 8
+NB_MAX_DIAGNOSTICS = 20
+
+ANNONCES = {
+    "analyser_code": "J'analyse le code avec ast, pylint et flake8…",
+    "rechercher_documentation": "Je cherche dans la documentation Python…",
+    "generate_tests": "J'écris des tests pour ce programme…",
+    "run_tests": "J'exécute les tests dans Docker…",
+}
+
+
+def _decrire(nom: str, description: str, parametres: dict[str, str]) -> dict:
+    """Décrit un outil au format attendu par l'API Groq."""
+    return {
+        "type": "function",
+        "function": {
+            "name": nom,
+            "description": description,
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    cle: {"type": "string", "description": texte}
+                    for cle, texte in parametres.items()
+                },
+                "required": list(parametres),
+                "additionalProperties": False,
+            },
+        },
+    }
+
+
+OUTIL_DOCUMENTATION = _decrire(
+    "rechercher_documentation",
+    "Cherche des extraits de la documentation officielle de Python.",
+    {"requete": "Requête en anglais, avec les noms Python utiles."},
+)
+OUTILS_CODE = [
+    _decrire(
+        "analyser_code",
+        "Analyse le code de l'étudiant avec ast, pylint et flake8, sans l'exécuter.",
+        {},
+    ),
+    OUTIL_DOCUMENTATION,
+    _decrire(
+        "generate_tests",
+        "Écrit des tests pytest pour le code de l'étudiant, sans les exécuter.",
+        {},
+    ),
+    _decrire(
+        "run_tests",
+        "Exécute dans Docker les tests écrits par generate_tests.",
+        {},
+    ),
+]
+
+
+def bloc(nom: str, contenu: str) -> str:
+    """Entoure une donnée de balises qu'elle ne peut pas refermer elle-même.
+
+    L'identifiant est aléatoire : un code contenant « </code> » reste une donnée.
+    """
+    identifiant = secrets.token_hex(4)
+    return f'<{nom} id="{identifiant}">\n{contenu}\n</{nom} id="{identifiant}">'
+
+
+def numeroter(code: str) -> str:
+    """Ajoute les numéros de ligne, pour que le LLM les cite sans compter."""
+    return "\n".join(f"{i} | {l}" for i, l in enumerate(code.splitlines(), start=1))
+
+
+class Enquete:
+    """Réunit les faits sur une demande. Chaque outil garde ici son résultat."""
+
+    def __init__(self, question: str, code: str) -> None:
+        self.question = question
+        self.code = code
+        self.analyse: ResultatAnalyse | None = None
+        self.extraits: list[PassageTrouve] = []
+        self.recherche_faite = False
+        self.tests: str | None = None
+        self.tests_demandes = False
+        self.resultats: ResultatTests | None = None
+        self.pannes: list[str] = []
+
+    def appeler(self, nom: str, arguments: str) -> str:
+        """Exécute l'outil demandé par le LLM et retourne un résumé pour lui."""
+        try:
+            valeurs = json.loads(arguments or "{}")
+            if nom == "analyser_code":
+                return self.analyser_code()
+            if nom == "rechercher_documentation":
+                return self.rechercher_documentation(str(valeurs["requete"]))
+            if nom == "generate_tests":
+                return self.generate_tests()
+            if nom == "run_tests":
+                return self.run_tests()
+        except (ValueError, KeyError, TypeError):
+            return "Erreur : arguments invalides."
+        return f"Erreur : l'outil {nom} n'existe pas."
+
+    def analyser_code(self) -> str:
+        if self.analyse is None:
+            self.analyse = analyser(self.code)
+            if self.analyse.outils_en_echec:
+                outils = ", ".join(self.analyse.outils_en_echec)
+                self.pannes.append(f"Outils d'analyse en panne : {outils}.")
+        return self.texte_analyse()
+
+    def rechercher_documentation(self, requete: str) -> str:
+        self.recherche_faite = True
+        try:
+            trouves = rechercher(requete)
+        except BaseAbsente as erreur:
+            self._noter_panne(f"Documentation non consultée : {erreur}")
+            return "Erreur : la documentation n'est pas disponible."
+        connus = {extrait.texte for extrait in self.extraits}
+        nouveaux = [extrait for extrait in trouves if extrait.texte not in connus]
+        # Une seconde recherche corrige la première : elle passe donc devant
+        self.extraits = (nouveaux + self.extraits)[:NB_MAX_EXTRAITS]
+        return "Extraits trouvés :\n" + "\n".join(f"- {e.titre}" for e in trouves)
+
+    def generate_tests(self) -> str:
+        if self.tests is not None:
+            return "Les tests sont déjà écrits. Appelle run_tests."
+        self.tests_demandes = True
+        try:
+            self.tests = ecrire_tests(self.question, self.code, self.texte_analyse())
+        except ErreurLLM as erreur:
+            self._noter_panne(f"Tests non écrits : {erreur}")
+            return "Erreur : les tests n'ont pas pu être écrits."
+        return "Tests écrits, pas encore exécutés."
+
+    def run_tests(self) -> str:
+        if self.tests is None:
+            return "Erreur : appelle d'abord generate_tests."
+        if self.resultats is None:
+            self.resultats = executer_tests(self.code, self.tests)
+        return self.texte_resultats()
+
+    def _noter_panne(self, texte: str) -> None:
+        if texte not in self.pannes:
+            self.pannes.append(texte)
+
+    def texte_analyse(self) -> str:
+        if self.analyse is None:
+            return "Analyse non faite."
+        diagnostics = self.analyse.diagnostics[:NB_MAX_DIAGNOSTICS]
+        if not diagnostics:
+            return "Aucun défaut signalé."
+        return "\n".join(
+            f"ligne {d.ligne} [{d.gravite}, {d.outil} {d.code}] {d.message}"
+            for d in diagnostics
+        )
+
+    def texte_resultats(self) -> str:
+        if self.resultats is None:
+            return "Tests non exécutés."
+        lignes = [f"Statut : {self.resultats.statut} {self.resultats.raison}".rstrip()]
+        lignes += [f"- {t.nom} : {t.statut} {t.message}" for t in self.resultats.tests]
+        return "\n".join(lignes)
+
+    def texte_documentation(self) -> str:
+        if not self.extraits:
+            return "Aucun extrait."
+        return "\n\n".join(
+            f"[{i}] {e.titre}\n{e.texte[:TAILLE_MAX_EXTRAIT]}"
+            for i, e in enumerate(self.extraits, start=1)
+        )
+
+
+def ecrire_tests(question: str, code: str, analyse: str) -> str:
+    """Demande des tests au LLM et vérifie leur syntaxe, sans les exécuter ici."""
+    tests = demander_json(
+        "4_generer_tests",
+        "\n\n".join(
+            [
+                bloc("question", question),
+                bloc("code", numeroter(code)),
+                bloc("analyse", analyse),
+            ]
+        ),
+        TestsGeneres,
+        modele=MODELE_PRINCIPAL,
+        jetons_max=2000,
+    ).tests
+    try:
+        compile(tests, "<tests>", "exec", dont_inherit=True)
+    except (SyntaxError, ValueError) as erreur:
+        raise ErreurLLM("les tests proposés contiennent une erreur.") from erreur
+    return tests

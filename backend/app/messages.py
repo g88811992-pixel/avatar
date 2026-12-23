@@ -8,6 +8,9 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
+from app.execution_tests import ResultatTests
+from app.reponse import PassageParle
+
 # Tailles maximales acceptées, pour refuser un envoi démesuré
 TAILLE_MAX_QUESTION = 2_000
 TAILLE_MAX_CODE = 20_000
@@ -38,8 +41,38 @@ class MessageAccuse(BaseModel):
     lignes_de_code: int
 
 
+class MessageEtape(BaseModel):
+    """Ce que l'agent est en train de faire, affiché pendant l'attente."""
+
+    type: Literal["etape"] = "etape"
+    texte: str
+
+
+class Source(BaseModel):
+    """Page de la documentation officielle citée dans la réponse."""
+
+    titre: str
+    url: str
+
+
+class MessageReponse(BaseModel):
+    """Réponse complète, jouée par l'avatar et affichée dans la page."""
+
+    type: Literal["reponse"] = "reponse"
+    passages: list[PassageParle]
+    # Programme corrigé, ou exemple pour une question sans code
+    code: str | None = None
+    sources: list[Source] = []
+    # Résultats réels de pytest, remplis par le backend et jamais par le LLM
+    tests_avant: ResultatTests | None = None
+    tests_apres: ResultatTests | None = None
+
+
 class MessageErreur(BaseModel):
     """Erreur lisible, affichée telle quelle à l'étudiant."""
 
     type: Literal["erreur"] = "erreur"
     message: str
+
+
+MessageServeur = MessageAccuse | MessageEtape | MessageReponse | MessageErreur
