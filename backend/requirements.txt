@@ -19,6 +19,12 @@ chromadb==1.5.9
 groq==1.7.0
 pydantic-settings==2.16.4
 
+# Étape 7 : voix
+faster-whisper==1.2.1
+# faster-whisper 1.2.1 ne fonctionne pas avec av 19
+av==18.1.1
+piper-tts==1.9.2
+
 # Tests du backend
 pytest==9.2.0
 httpx2==2.18.1

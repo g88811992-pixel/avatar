@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 
 from app import agent, llm, outils
 from app.agent import annoncer_tests, repondre
+from app.codebert.classifieur import Classement
 from app.execution_tests import ResultatTests, TestExecute
 from app.llm import DOSSIER_PROMPTS, charger_prompt
 from app.main import app
@@ -106,6 +107,8 @@ def faux_outils(monkeypatch):
         executes.append(code)
         return REUSSI if "if not notes" in code else ECHEC
 
+    classement = Classement(classe="ZeroDivisionError", confiance=0.9)
+    monkeypatch.setattr(outils, "classer", lambda code: classement)
     monkeypatch.setattr(outils, "rechercher", lambda requete: extraits)
     monkeypatch.setattr(outils, "executer_tests", executer)
     monkeypatch.setattr(agent, "executer_tests", executer)
@@ -120,6 +123,7 @@ def test_cas_1_corriger_un_code(faux_groq, faux_outils):
     requetes = faux_groq(
         reponse_json(intention="corriger", sujet_python=True),
         appel("analyser_code"),
+        appel("classer_defauts"),
         appel("rechercher_documentation", requete="ZeroDivisionError"),
         appel("generate_tests"),
         reponse_json(tests=TESTS),
@@ -302,7 +306,7 @@ def test_prompts_complets():
 
 
 def test_websocket_transmet_les_etapes_et_cache_les_pannes(monkeypatch):
-    def agent_en_panne(demande):
+    def agent_en_panne(demande, historique):
         yield MessageEtape(texte="Je lis…")
         raise RuntimeError("détail interne")
 

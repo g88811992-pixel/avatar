@@ -68,6 +68,33 @@ class MessageReponse(BaseModel):
     tests_apres: ResultatTests | None = None
 
 
+class MessageTranscription(BaseModel):
+    """Ce que le serveur a compris de l'enregistrement du micro."""
+
+    type: Literal["transcription"] = "transcription"
+    texte: str
+
+
+class FormeLevres(BaseModel):
+    """Une position des lèvres, en millisecondes depuis le début du son."""
+
+    viseme: str
+    debut: int
+    fin: int
+
+
+class MessageAudio(BaseModel):
+    """Un passage de la réponse, lu à voix haute."""
+
+    type: Literal["audio"] = "audio"
+    # Numéro du passage dans MessageReponse.passages, à partir de 0
+    passage: int
+    # Fichier WAV codé en base64, car le JSON ne transporte que du texte
+    wav: str
+    # Vide si Rhubarb a échoué : la voix est jouée sans mouvement des lèvres
+    levres: list[FormeLevres] = []
+
+
 class MessageErreur(BaseModel):
     """Erreur lisible, affichée telle quelle à l'étudiant."""
 
@@ -75,4 +102,11 @@ class MessageErreur(BaseModel):
     message: str
 
 
-MessageServeur = MessageAccuse | MessageEtape | MessageReponse | MessageErreur
+MessageServeur = (
+    MessageAccuse
+    | MessageEtape
+    | MessageReponse
+    | MessageTranscription
+    | MessageAudio
+    | MessageErreur
+)

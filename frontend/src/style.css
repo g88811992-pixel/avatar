@@ -97,15 +97,25 @@ main {
 }
 
 .avatar {
-  display: grid;
+  position: relative;
   flex: 1;
-  min-height: 120px;
-  place-items: center;
+  min-height: 45%;
   color: #a5abb8;
 }
 
+.scene {
+  position: absolute;
+  inset: 0;
+}
+
+.avatar p {
+  position: absolute;
+  inset: auto 12px 12px;
+  margin: 0;
+  text-align: center;
+}
+
 .reponse {
-  max-height: 60%;
   padding: 12px;
   overflow-y: auto;
   overflow-wrap: anywhere;
@@ -173,6 +183,10 @@ input {
 
 button[type="submit"] {
   background: #2f6fdb;
+}
+
+.micro.actif {
+  background: #c0392b;
 }
 
 button:disabled {

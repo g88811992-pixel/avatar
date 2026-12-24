@@ -9,8 +9,15 @@ export interface MessageQuestion {
 export interface PassageParle {
   dit: string;
   geste: "repos" | "expliquer" | "montrer" | "reflechir" | "feliciter" | "rire";
-  emotion: "neutre" | "joie" | "tristesse" | "detente" | "surprise";
+  emotion: "neutre" | "joie" | "tristesse" | "surprise";
   lignes: number[];
+}
+
+/** Une position des lèvres, en millisecondes depuis le début du son. */
+export interface FormeLevres {
+  viseme: string;
+  debut: number;
+  fin: number;
 }
 
 export interface ResultatTests {
@@ -43,5 +50,7 @@ export interface MessageReponse {
 export type MessageServeur =
   | { type: "accuse"; question: string; lignes_de_code: number }
   | { type: "etape"; texte: string }
+  | { type: "transcription"; texte: string }
+  | { type: "audio"; passage: number; wav: string; levres: FormeLevres[] }
   | { type: "erreur"; message: string }
   | MessageReponse;

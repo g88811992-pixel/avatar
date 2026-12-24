@@ -1,7 +1,9 @@
-import { type FormEvent, useEffect, useMemo, useState } from "react";
+import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { EditeurCode } from "./EditeurCode";
-import type { MessageReponse, MessageServeur } from "./messages";
+import type { MessageReponse, MessageServeur, PassageParle } from "./messages";
 import { Reponse } from "./Reponse";
+import { useAvatar } from "./useAvatar";
+import { useMicro } from "./useMicro";
 import { useServeur } from "./useServeur";
 
 // Exemple de départ : la fonction échoue si la liste est vide
@@ -22,26 +24,57 @@ export function App() {
   // Les numéros de ligne ne valent que pour le code envoyé
   const [codeModifie, setCodeModifie] = useState(false);
 
+  // Le son arrive après la réponse : il y retrouve son geste et son émotion
+  const passages = useRef<PassageParle[]>([]);
+  const { avatar, cadre, chargement } = useAvatar();
+
   const recevoir = (message: MessageServeur) => {
     if (message.type === "accuse") {
+      // Le son qui arrive maintenant appartient à la nouvelle question
+      avatar.autoriser();
       setEtape("Demande reçue…");
+    } else if (message.type === "audio") {
+      avatar.dire(message, passages.current[message.passage]);
+    } else if (message.type === "transcription") {
+      // L'étudiant relit le texte avant de l'envoyer
+      setEtape("");
+      setQuestion(message.texte);
     } else if (message.type === "etape") {
       setEtape(message.texte);
     } else {
       setEtape("");
       if (message.type === "erreur") setErreur(message.message);
-      else setReponse(message);
+      else {
+        passages.current = message.passages;
+        setReponse(message);
+      }
     }
   };
   const { connecte, envoyer } = useServeur(recevoir);
+
+  const micro = useMicro(
+    (enregistrement) => {
+      if (envoyer(enregistrement)) setEtape("Je transcris votre question…");
+      else setErreur("Le serveur est injoignable.");
+    },
+    setErreur,
+  );
 
   useEffect(() => {
     // Connexion coupée : la réponse attendue n'arrivera plus
     if (!connecte) setEtape("");
   }, [connecte]);
 
+  const basculerMicro = () => {
+    // L'avatar se tait, sinon le micro l'entendrait
+    avatar.couper();
+    setErreur("");
+    micro.basculer();
+  };
+
   const soumettre = (evenement: FormEvent) => {
     evenement.preventDefault();
+    avatar.couper();
     if (!envoyer({ type: "question", question, code })) return;
     setQuestion("");
     setReponse(null);
@@ -91,8 +124,10 @@ export function App() {
         </div>
 
         <section className="tuteur" aria-label="Tuteur">
-          {/* L'avatar 3D prendra cette place à l'étape 8 */}
-          <div className="avatar">Avatar 3D (étape 8)</div>
+          <div className="avatar">
+            <div ref={cadre} className="scene" />
+            {chargement && <p>{chargement}</p>}
+          </div>
           <div
             className={erreur ? "reponse erreur" : "reponse"}
             aria-live="polite"
@@ -115,13 +150,20 @@ export function App() {
           aria-label="Votre question"
           maxLength={2000}
         />
-        {/* Le microphone sera activé avec Faster-Whisper à l'étape 7 */}
-        <button type="button" disabled title="Disponible à l'étape 7">
-          Micro
+        <button
+          type="button"
+          className={micro.actif ? "micro actif" : "micro"}
+          aria-pressed={micro.actif}
+          disabled={!connecte || etape !== ""}
+          onClick={basculerMicro}
+        >
+          {micro.actif ? "Arrêter" : "Micro"}
         </button>
         <button
           type="submit"
-          disabled={!connecte || etape !== "" || !question.trim()}
+          disabled={
+            !connecte || micro.actif || etape !== "" || !question.trim()
+          }
         >
           Envoyer
         </button>

@@ -37,7 +37,7 @@ from app.outils import (
 from app.reponse import Demande, PassageParle, ReponseLLM
 
 # Empêche le LLM d'appeler des outils sans fin
-NB_MAX_APPELS = 6
+NB_MAX_APPELS = 7
 NB_MAX_RECHERCHES = 2
 
 HORS_SUJET = PassageParle(
@@ -50,25 +50,30 @@ HORS_SUJET = PassageParle(
 
 
 def repondre(
-    demande: MessageQuestion,
+    demande: MessageQuestion, historique: str = ""
 ) -> Iterator[MessageEtape | MessageReponse | MessageErreur]:
     """Produit les messages à envoyer : les étapes en cours, puis la réponse.
+
+    « historique » contient les échanges précédents de la conversation.
 
     Chaque étape est bloquante : le WebSocket la lance avec asyncio.to_thread.
     """
     try:
-        yield from _parcours(demande)
+        yield from _parcours(demande, historique)
     except ErreurLLM as erreur:
         yield MessageErreur(message=str(erreur))
 
 
-def _parcours(demande: MessageQuestion) -> Iterator[MessageEtape | MessageReponse]:
+def _parcours(
+    demande: MessageQuestion, historique: str
+) -> Iterator[MessageEtape | MessageReponse]:
     code = demande.code if demande.code.strip() else ""
     yield MessageEtape(texte="Je lis ta demande…")
     comprise = demander_json(
         "1_comprendre_demande",
         # La question vient en dernier : c'est elle qu'il faut classer
-        bloc("code", numeroter(code) or "(éditeur vide)")
+        _bloc_historique(historique)
+        + bloc("code", numeroter(code) or "(éditeur vide)")
         + "\n\n"
         + bloc("question", demande.question),
         Demande,
@@ -81,7 +86,7 @@ def _parcours(demande: MessageQuestion) -> Iterator[MessageEtape | MessageRepons
 
     # Sans code, il n'y a rien à corriger : le LLM demandera de le coller
     intention = comprise.intention if code else "question"
-    enquete = Enquete(demande.question, code)
+    enquete = Enquete(demande.question, code, historique)
     yield from _reunir_les_faits(enquete, intention)
 
     yield MessageEtape(texte="Je rédige ma réponse…")
@@ -99,6 +104,11 @@ def _parcours(demande: MessageQuestion) -> Iterator[MessageEtape | MessageRepons
     yield _assembler(enquete, reponse, tests_apres)
 
 
+def _bloc_historique(historique: str) -> str:
+    """Bloc à placer en tête du message, ou rien au début de la conversation."""
+    return bloc("historique", historique) + "\n\n" if historique else ""
+
+
 def _reunir_les_faits(enquete: Enquete, intention: str) -> Iterator[MessageEtape]:
     """Laisse le LLM appeler les outils, puis complète ce qu'il a oublié."""
     outils = [OUTIL_DOCUMENTATION] if intention == "question" else OUTILS_CODE
@@ -107,7 +117,10 @@ def _reunir_les_faits(enquete: Enquete, intention: str) -> Iterator[MessageEtape
         contenu.append(bloc("code", numeroter(enquete.code)))
     messages: list = [
         {"role": "system", "content": charger_prompt("2_choisir_outils")},
-        {"role": "user", "content": "\n\n".join(contenu)},
+        {
+            "role": "user",
+            "content": _bloc_historique(enquete.historique) + "\n\n".join(contenu),
+        },
     ]
 
     for _ in range(NB_MAX_APPELS):
@@ -146,11 +159,14 @@ def _reunir_les_faits(enquete: Enquete, intention: str) -> Iterator[MessageEtape
             },
         ]
 
-    # L'analyse et les tests d'une correction sont obligatoires. La documentation
+    # L'analyse, CodeBERT et les tests d'une correction sont obligatoires. La documentation
     # ne l'est pas : c'est le LLM qui décide de la consulter.
     if intention != "question" and enquete.analyse is None:
         yield MessageEtape(texte=ANNONCES["analyser_code"])
         enquete.analyser_code()
+    if intention != "question" and not enquete.classement_demande:
+        yield MessageEtape(texte=ANNONCES["classer_defauts"])
+        enquete.classer_defauts()
     if intention == "corriger" and not enquete.tests_demandes:
         yield MessageEtape(texte=ANNONCES["generate_tests"])
         enquete.generate_tests()
@@ -168,6 +184,7 @@ def _rediger(enquete: Enquete, intention: str) -> ReponseLLM:
             *contenu,
             bloc("code", numeroter(enquete.code)),
             bloc("analyse", enquete.texte_analyse()),
+            bloc("codebert", enquete.texte_classement()),
         ]
         if enquete.tests:
             contenu += [
@@ -181,7 +198,7 @@ def _rediger(enquete: Enquete, intention: str) -> ReponseLLM:
 
     return demander_json(
         "3_repondre_question" if intention == "question" else "5_reponse_finale",
-        "\n\n".join(contenu),
+        _bloc_historique(enquete.historique) + "\n\n".join(contenu),
         ReponseLLM,
         modele=MODELE_PRINCIPAL,
         jetons_max=3000,
