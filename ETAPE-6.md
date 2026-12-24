@@ -66,9 +66,9 @@ Les pourcentages ne se comparent pas directement, car chaque modèle est noté s
 
 ## 6. Lancer sous Windows (PowerShell)
 
-Installez le modèle une seule fois. Le dépôt est privé, donc le téléchargement se fait dans le navigateur, connecté à votre compte GitHub :
+Installez le modèle une seule fois. Il est trop lourd pour arriver avec `git pull` :
 
-1. Ouvrez [la page du modèle](https://github.com/g88811992-pixel/avatar/releases/tag/codebert-1) et téléchargez `codebert-erreurs-python.zip` (environ 230 Mo). Ne le décompressez pas.
+1. Dans votre projet Claude, ouvrez les fichiers du projet et téléchargez `codebert-erreurs-python.zip` (environ 230 Mo). Ne le décompressez pas.
 2. Depuis le dossier du projet, lancez :
 
 ```powershell

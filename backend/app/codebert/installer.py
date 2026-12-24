@@ -1,7 +1,7 @@
 """Installe le modèle CodeBERT déjà entraîné.
 
-Le dépôt GitHub est privé : le modèle se télécharge dans le navigateur, connecté à
-GitHub. Ensuite, une seule fois, depuis le dossier backend :
+Le modèle est trop lourd pour GitHub : codebert-erreurs-python.zip se télécharge
+depuis les fichiers du projet Claude. Ensuite, une fois, depuis le dossier backend :
     python -m app.codebert.installer chemin/vers/codebert-erreurs-python.zip
 """
 
@@ -12,7 +12,6 @@ from zipfile import ZipFile
 
 from app.codebert import DOSSIER_MODELE
 
-PAGE = "https://github.com/g88811992-pixel/avatar/releases/tag/codebert-1"
 EMPREINTE = "1b41214a8f052ce4795541bc448ede20dc3e8a6e10cfc6cff30d7a9a26a59233"
 
 
@@ -30,7 +29,8 @@ def installer(archive: Path) -> None:
 if __name__ == "__main__":
     if len(sys.argv) != 2:
         sys.exit(
-            f"Téléchargez codebert-erreurs-python.zip sur {PAGE}, puis lancez :\n"
+            "Téléchargez codebert-erreurs-python.zip depuis les fichiers du projet Claude, "
+            "puis lancez :\n"
             "python -m app.codebert.installer chemin/vers/codebert-erreurs-python.zip"
         )
     fichier = Path(sys.argv[1])
