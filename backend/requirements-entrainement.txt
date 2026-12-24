@@ -1,0 +1,3 @@
+# Uniquement pour refaire le jeu de données de CodeBERT
+-r requirements.txt
+pyarrow==27.0.0

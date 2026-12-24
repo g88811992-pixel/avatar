@@ -2,11 +2,11 @@
 
 from typing import Literal, get_args
 
-# Une animation Mixamo sera associée à chaque geste à l'étape 8
+# Chaque geste est une animation du même nom dans claudia.glb
 Geste = Literal["repos", "expliquer", "montrer", "reflechir", "feliciter", "rire"]
 
-# Expressions prêtes dans l'avatar VRM choisi (neutral, happy, sad, relaxed, surprised)
-Emotion = Literal["neutre", "joie", "tristesse", "detente", "surprise"]
+# Expressions composées avec les formes du visage (voir frontend/src/useAvatar.ts)
+Emotion = Literal["neutre", "joie", "tristesse", "surprise"]
 
 GESTES: tuple[str, ...] = get_args(Geste)
 EMOTIONS: tuple[str, ...] = get_args(Emotion)

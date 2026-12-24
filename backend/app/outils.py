@@ -9,6 +9,7 @@ import json
 import secrets
 
 from app.analyse_statique import ResultatAnalyse, analyser
+from app.codebert.classifieur import Classement, ModeleAbsent, classer
 from app.execution_tests import ResultatTests, executer_tests
 from app.llm import MODELE_PRINCIPAL, ErreurLLM, demander_json
 from app.rag.recherche import BaseAbsente, PassageTrouve, rechercher
@@ -24,6 +25,7 @@ ERREURS_ACCIDENTELLES = {"NameError", "UnboundLocalError", "SyntaxError"}
 
 ANNONCES = {
     "analyser_code": "J'analyse le code avec ast, pylint et flake8…",
+    "classer_defauts": "Je cherche le type d'erreur avec CodeBERT…",
     "rechercher_documentation": "Je cherche dans la documentation Python…",
     "generate_tests": "J'écris des tests pour ce programme…",
     "run_tests": "J'exécute les tests dans Docker…",
@@ -62,6 +64,11 @@ OUTILS_CODE = [
         "Analyse le code de l'étudiant avec ast, pylint et flake8, sans l'exécuter.",
         {},
     ),
+    _decrire(
+        "classer_defauts",
+        "Donne le type d'erreur probable du code avec le modèle CodeBERT.",
+        {},
+    ),
     OUTIL_DOCUMENTATION,
     _decrire(
         "generate_tests",
@@ -74,6 +81,15 @@ OUTILS_CODE = [
         {},
     ),
 ]
+
+
+def _syntaxe_valide(code: str) -> bool:
+    """Dit si le code a une syntaxe valide, sans l'exécuter."""
+    try:
+        ast.parse(code)
+    except (SyntaxError, ValueError):
+        return False
+    return True
 
 
 def bloc(nom: str, contenu: str) -> str:
@@ -93,10 +109,13 @@ def numeroter(code: str) -> str:
 class Enquete:
     """Réunit les faits sur une demande. Chaque outil garde ici son résultat."""
 
-    def __init__(self, question: str, code: str) -> None:
+    def __init__(self, question: str, code: str, historique: str = "") -> None:
         self.question = question
         self.code = code
+        self.historique = historique
         self.analyse: ResultatAnalyse | None = None
+        self.classement: Classement | None = None
+        self.classement_demande = False
         self.extraits: list[PassageTrouve] = []
         self.nb_recherches = 0
         self.tests: str | None = None
@@ -110,6 +129,8 @@ class Enquete:
             valeurs = json.loads(arguments or "{}")
             if nom == "analyser_code":
                 return self.analyser_code()
+            if nom == "classer_defauts":
+                return self.classer_defauts()
             if nom == "rechercher_documentation":
                 return self.rechercher_documentation(str(valeurs["requete"]))
             if nom == "generate_tests":
@@ -127,6 +148,16 @@ class Enquete:
                 outils = ", ".join(self.analyse.outils_en_echec)
                 self.pannes.append(f"Outils d'analyse en panne : {outils}.")
         return self.texte_analyse()
+
+    def classer_defauts(self) -> str:
+        self.classement_demande = True
+        # CodeBERT ne connaît que des programmes à la syntaxe valide
+        if self.classement is None and _syntaxe_valide(self.code):
+            try:
+                self.classement = classer(self.code)
+            except ModeleAbsent as erreur:
+                self._noter_panne(f"CodeBERT non utilisé : {erreur}")
+        return self.texte_classement()
 
     def rechercher_documentation(self, requete: str) -> str:
         self.nb_recherches += 1
@@ -173,6 +204,16 @@ class Enquete:
             f"ligne {d.ligne} [{d.gravite}, {d.outil} {d.code}] {d.message}"
             for d in diagnostics
         )
+
+    def texte_classement(self) -> str:
+        if self.classement is None:
+            return "Classement non fait."
+        if not self.classement.fiable:
+            return "CodeBERT n'est pas assez sûr de lui pour donner un avis."
+        confiance = f"confiance {self.classement.confiance:.0%}"
+        if self.classement.classe == "aucune":
+            return "CodeBERT ne repère rien. Cela ne prouve pas que le code est juste."
+        return f"CodeBERT pense à l'erreur {self.classement.classe} ({confiance})."
 
     def texte_resultats(self) -> str:
         if self.resultats is None:

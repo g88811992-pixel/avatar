@@ -31,7 +31,7 @@ CodeBERT sera ajouté à la liste des outils à l'étape 6.
 
 **Honnêteté sur les tests.** La phrase « Sur ton code, 1 test sur 2 réussit » est écrite par le backend à partir de pytest, jamais par le LLM. Si le LLM écrit quand même « les tests passent », le backend retire cette phrase. Si Docker est arrêté, l'avatar dit qu'il n'a pas pu exécuter les tests. Si un code n'a pas été testé, il le dit aussi.
 
-**Gestes et émotions.** Gestes : repos, expliquer, montrer, reflechir, feliciter, rire. Émotions : neutre, joie, tristesse, detente, surprise. Ces émotions existent dans l'avatar choisi. Les gestes recevront leurs animations Mixamo à l'étape 8.
+**Gestes et émotions.** Gestes : repos, expliquer, montrer, reflechir, feliciter, rire. Émotions : neutre, joie, tristesse, surprise. Leurs animations sont dans l'avatar depuis l'étape 8.
 
 ## 3. Limites à connaître
 

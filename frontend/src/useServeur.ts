@@ -3,6 +3,9 @@ import type { MessageQuestion, MessageServeur } from "./messages";
 
 const DELAI_RECONNEXION_MS = 2000;
 
+// Une conversation par page ouverte. Recharger la page en commence une nouvelle
+const CONVERSATION = crypto.randomUUID();
+
 /** Ouvre le WebSocket, le rouvre s'il tombe, et transmet les messages. */
 export function useServeur(surMessage: (message: MessageServeur) => void) {
   const [connecte, setConnecte] = useState(false);
@@ -20,7 +23,9 @@ export function useServeur(surMessage: (message: MessageServeur) => void) {
 
     const connecter = () => {
       const protocole = location.protocol === "https:" ? "wss" : "ws";
-      const ws = new WebSocket(`${protocole}://${location.host}/ws`);
+      const ws = new WebSocket(
+        `${protocole}://${location.host}/ws?conversation=${CONVERSATION}`,
+      );
       socket.current = ws;
       ws.onopen = () => {
         if (!arrete) setConnecte(true);
@@ -44,9 +49,12 @@ export function useServeur(surMessage: (message: MessageServeur) => void) {
   }, []);
 
   /** Retourne false si la connexion est fermée : rien n'a été envoyé. */
-  const envoyer = useCallback((message: MessageQuestion): boolean => {
+  const envoyer = useCallback((message: MessageQuestion | Blob): boolean => {
     if (socket.current?.readyState !== WebSocket.OPEN) return false;
-    socket.current.send(JSON.stringify(message));
+    // L'enregistrement du micro part tel quel, en binaire
+    socket.current.send(
+      message instanceof Blob ? message : JSON.stringify(message),
+    );
     return true;
   }, []);
 
