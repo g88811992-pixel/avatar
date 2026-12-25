@@ -197,6 +197,27 @@ export class Gestuelle {
     }
   }
 
+  /** Le passage continue avec une nouvelle phrase : le geste aussi. */
+  prolonger(maintenant: number, voix: number[]) {
+    const secondes = voix.length / MESURES;
+    const geste = this.enCours.at(-1);
+    this.suite = null;
+    if (!geste || maintenant >= geste.arret) {
+      this.commencer("expliquer", maintenant, voix);
+      return;
+    }
+    const reste =
+      geste.debut + geste.source.duree - geste.depart - FONDU - maintenant;
+    const duree = Math.min(secondes, Math.max(reste, 0));
+    geste.arret = Math.max(geste.arret, maintenant + duree);
+    if (secondes - duree > 1.5) {
+      this.suite = {
+        debut: maintenant + duree,
+        voix: voix.slice(Math.floor(duree * MESURES)),
+      };
+    }
+  }
+
   /** Prend la version la moins récemment jouée. */
   private varier(versions: Enregistrement[]): Enregistrement {
     const age = (v: Enregistrement) => {

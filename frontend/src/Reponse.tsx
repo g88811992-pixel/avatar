@@ -20,13 +20,10 @@ function Tests({ titre, resultat }: { titre: string; resultat: ResultatTests }) 
   );
 }
 
-/** Texte de l'avatar, puis preuves : tests exécutés et sources consultées. */
+/** Ce que la voix ne peut pas montrer : tests exécutés et sources consultées. */
 export function Reponse({ reponse }: { reponse: MessageReponse }) {
   return (
     <>
-      {reponse.passages.map((passage, i) => (
-        <p key={i}>{passage.dit}</p>
-      ))}
       {reponse.tests_avant && (
         <Tests titre="Tests sur votre code" resultat={reponse.tests_avant} />
       )}

@@ -3,10 +3,13 @@
 import asyncio
 import base64
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import Annotated
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
 from app import agent, memoire
 from app.messages import (
@@ -15,16 +18,46 @@ from app.messages import (
     MessageAccuse,
     MessageAudio,
     MessageErreur,
+    MessageEtape,
+    MessageFini,
+    MessageFinMicro,
     MessageQuestion,
     MessageReponse,
     MessageTranscription,
 )
-from app.voix.ecouter import AudioInvalide, transcrire
+from app.voix.ecouter import AudioInvalide, Ecoute, prechauffer
 from app.voix.levres import depuis_phonemes, depuis_son
-from app.voix.parler import synthetiser
+from app.voix.parler import phrases, synthetiser
 
-app = FastAPI(title="Avatar tuteur Python")
 journal = logging.getLogger("uvicorn.error")
+
+# Le champ « type » dit quel message le navigateur envoie
+DEMANDES = TypeAdapter(
+    Annotated[MessageQuestion | MessageFinMicro, Field(discriminator="type")]
+)
+
+
+async def preparer_la_voix() -> None:
+    try:
+        await asyncio.gather(
+            asyncio.to_thread(synthetiser, "Bonjour."),
+            asyncio.to_thread(prechauffer),
+        )
+        journal.info("La voix et le micro sont prêts.")
+    except Exception:
+        # Nouvel essai à la première question
+        journal.exception("La voix n'a pas pu être préparée")
+
+
+@asynccontextmanager
+async def demarrage(_: FastAPI) -> AsyncIterator[None]:
+    """Prépare la voix en arrière-plan, sans retarder l'ouverture de la page."""
+    preparation = asyncio.create_task(preparer_la_voix())
+    yield
+    preparation.cancel()
+
+
+app = FastAPI(title="Avatar tuteur Python", lifespan=demarrage)
 
 
 @app.get("/api/sante")
@@ -33,10 +66,12 @@ def sante() -> dict[str, str]:
     return {"statut": "ok"}
 
 
-def lire_demande(texte: str) -> MessageQuestion | MessageErreur:
+def lire_demande(
+    texte: str,
+) -> MessageQuestion | MessageFinMicro | MessageErreur:
     """Vérifie un message reçu avant de l'utiliser."""
     try:
-        return MessageQuestion.model_validate_json(texte)
+        return DEMANDES.validate_json(texte)
     except ValidationError:
         return MessageErreur(
             message=(
@@ -51,46 +86,53 @@ async def envoyer(ws: WebSocket, message: BaseModel) -> None:
     await ws.send_text(message.model_dump_json())
 
 
-async def ecouter(ws: WebSocket, audio: bytes) -> None:
-    """Transcrit l'enregistrement du micro et renvoie le texte à l'étudiant."""
-    try:
-        texte = await asyncio.to_thread(transcrire, audio)
-    except AudioInvalide as erreur:
-        await envoyer(ws, MessageErreur(message=str(erreur)))
-        return
-    except Exception:
-        journal.exception("Erreur inattendue de la transcription")
-        await envoyer(ws, MessageErreur(message="La transcription a échoué."))
-        return
+async def comprendre(ws: WebSocket, ecoute: Ecoute) -> None:
+    """Envoie la question entendue. La page la renvoie aussitôt, avec le code."""
+    transcription = ecoute.terminer()
+    texte = ""
+    if transcription:
+        if not transcription.done():
+            await envoyer(ws, MessageEtape(texte="Je transcris ta question…"))
+        try:
+            texte = await asyncio.wrap_future(transcription)
+        except Exception:
+            journal.exception("Erreur inattendue de la transcription")
+            await envoyer(ws, MessageErreur(message="La transcription a échoué."))
     if texte:
         await envoyer(ws, MessageTranscription(texte=texte[:TAILLE_MAX_QUESTION]))
     else:
-        await envoyer(ws, MessageErreur(message="Je n'ai rien entendu. Réessayez."))
+        await envoyer(ws, MessageFini())
 
 
-async def parler(ws: WebSocket, reponse: MessageReponse) -> None:
-    """Envoie la voix passage par passage : la lecture commence dès le premier."""
-    for numero, passage in enumerate(reponse.passages):
-        try:
-            son, phonemes, frequence = await asyncio.to_thread(
-                synthetiser, passage.dit
+async def parler(ws: WebSocket, reponse: MessageReponse, deja_lus: int) -> bool:
+    """Envoie la voix phrase par phrase : la lecture commence dès la première.
+
+    « deja_lus » passages sont ignorés. Faux : la voix est en panne.
+    """
+    for numero, passage in enumerate(reponse.passages[deja_lus:], start=deja_lus):
+        textes = phrases(passage.dit)
+        for rang, texte in enumerate(textes, start=1):
+            try:
+                son, phonemes, frequence = await asyncio.to_thread(synthetiser, texte)
+            except Exception:
+                journal.exception("Erreur inattendue de la synthèse vocale")
+                return False
+            try:
+                if phonemes:
+                    levres = depuis_phonemes(phonemes, frequence)
+                else:
+                    levres = await asyncio.to_thread(depuis_son, son)
+            except Exception:
+                journal.exception("Voix sans mouvement des lèvres")
+                levres = []
+            audio = MessageAudio(
+                passage=numero,
+                suite=rang < len(textes),
+                wav=base64.b64encode(son).decode("ascii"),
+                levres=levres,
             )
-        except Exception:
-            # Sans voix, l'étudiant garde la réponse écrite
-            journal.exception("Erreur inattendue de la synthèse vocale")
-            message = "La voix ne fonctionne pas. La réponse reste affichée."
-            await envoyer(ws, MessageErreur(message=message))
-            return
-        try:
-            if phonemes:
-                levres = depuis_phonemes(phonemes, frequence)
-            else:
-                levres = await asyncio.to_thread(depuis_son, son)
-        except Exception:
-            journal.exception("Voix sans mouvement des lèvres")
-            levres = []
-        wav = base64.b64encode(son).decode("ascii")
-        await envoyer(ws, MessageAudio(passage=numero, wav=wav, levres=levres))
+            await envoyer(ws, audio)
+    return True
 
 
 async def se_souvenir(conversation: UUID) -> str:
@@ -122,19 +164,28 @@ async def repondre(
     await envoyer(ws, MessageAccuse(question=demande.question, lignes_de_code=lignes))
 
     messages = agent.repondre(demande, await se_souvenir(conversation))
+    lus, voix = 0, True
     try:
         # Le travail de l'agent est bloquant : un autre fil évite de figer le serveur
         while (message := await asyncio.to_thread(next, messages, None)) is not None:
             await envoyer(ws, message)
             if isinstance(message, MessageReponse):
-                await retenir(conversation, demande, message)
-                await parler(ws, message)
+                voix = voix and await parler(ws, message, lus)
+                lus = len(message.passages)
+                if message.definitive:
+                    await retenir(conversation, demande, message)
+                    if not voix:
+                        # Sans voix, l'étudiant reçoit la réponse par écrit
+                        texte = " ".join(passage.dit for passage in message.passages)
+                        panne = f"La voix ne fonctionne pas. Voici la réponse : {texte}"
+                        await envoyer(ws, MessageErreur(message=panne))
     except WebSocketDisconnect:
         raise
     except Exception:
         # Le détail va dans la console du serveur, jamais dans le navigateur
         journal.exception("Erreur inattendue de l'agent")
         await envoyer(ws, MessageErreur(message="Une erreur est survenue sur le serveur."))
+    await envoyer(ws, MessageFini())
 
 
 @app.websocket("/ws")
@@ -145,6 +196,7 @@ async def websocket(ws: WebSocket, conversation: UUID | None = None) -> None:
     """
     conversation = conversation or uuid4()
     await ws.accept()
+    ecoute = Ecoute()
     try:
         while True:
             recu = await ws.receive()
@@ -152,12 +204,25 @@ async def websocket(ws: WebSocket, conversation: UUID | None = None) -> None:
                 break
             # Le navigateur envoie le son en binaire et tout le reste en texte
             if (audio := recu.get("bytes")) is not None:
-                await ecouter(ws, audio)
+                try:
+                    phrase_finie = ecoute.ajouter(audio)
+                except AudioInvalide as erreur:
+                    await envoyer(ws, MessageErreur(message=str(erreur)))
+                    continue
+                if phrase_finie:
+                    await comprendre(ws, ecoute)
+                    ecoute = Ecoute()
                 continue
             demande = lire_demande(recu["text"])
             if isinstance(demande, MessageErreur):
                 await envoyer(ws, demande)
+                await envoyer(ws, MessageFini())
+            elif isinstance(demande, MessageFinMicro):
+                await comprendre(ws, ecoute)
+                ecoute = Ecoute()
             else:
+                # Un mot entendu juste avant la question n'en fait plus partie
+                ecoute = Ecoute()
                 await repondre(ws, demande, conversation)
     except WebSocketDisconnect:
         # L'étudiant a fermé ou rechargé la page : fin normale

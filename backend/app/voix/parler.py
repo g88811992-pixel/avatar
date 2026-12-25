@@ -71,6 +71,11 @@ def preparer(texte: str) -> str:
     return " ".join(texte.split())
 
 
+def phrases(texte: str) -> list[str]:
+    """Découpe un passage : la voix commence sans attendre la dernière phrase."""
+    return [p for p in re.split(r"(?<=[.!?…])\s+", texte.strip()) if p]
+
+
 def synthetiser(texte: str) -> tuple[bytes, list[PhonemeAlignment], int]:
     """Rend le son au format WAV, ses phonèmes et sa fréquence.
 

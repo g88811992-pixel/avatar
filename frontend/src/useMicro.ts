@@ -1,60 +1,83 @@
 import { useEffect, useRef, useState } from "react";
 
-// Mêmes limites que backend/app/voix/ecouter.py
-const DUREE_MAX_MS = 60_000;
-const DEBIT_AUDIO = 32_000;
+// Fréquence attendue par backend/app/voix/ecouter.py. Le navigateur convertit
+const ECHANTILLONS_PAR_SECONDE = 16_000;
 
-/** Enregistre le micro : un clic pour commencer, un clic pour finir. */
+interface Appareil {
+  flux: MediaStream;
+  contexte: AudioContext;
+}
+
+function eteindre({ flux, contexte }: Appareil) {
+  flux.getTracks().forEach((piste) => piste.stop());
+  void contexte.close();
+}
+
+/**
+ * Micro en direct : un clic l'ouvre, un clic le ferme. Entre les deux, le son part
+ * par blocs de 64 ms et le serveur repère la fin de chaque phrase.
+ */
 export function useMicro(
-  surEnregistrement: (son: Blob) => void,
+  surSon: (bloc: ArrayBuffer) => void,
   surErreur: (message: string) => void,
 ) {
   const [actif, setActif] = useState(false);
-  const enregistreur = useRef<MediaRecorder | null>(null);
+  const appareil = useRef<Appareil | null>(null);
   // Vrai pendant que le navigateur demande l'autorisation
   const demande = useRef(false);
+
+  // Garde la dernière version de la fonction sans rouvrir le micro
+  const rappel = useRef(surSon);
+  useEffect(() => {
+    rappel.current = surSon;
+  }, [surSon]);
+
+  const fermer = () => {
+    if (appareil.current) eteindre(appareil.current);
+    appareil.current = null;
+    setActif(false);
+  };
 
   // La page se ferme : le micro ne doit pas rester ouvert
   useEffect(
     () => () => {
-      enregistreur.current?.stream.getTracks().forEach((piste) => piste.stop());
+      if (appareil.current) eteindre(appareil.current);
+      appareil.current = null;
     },
     [],
   );
 
-  const commencer = async () => {
-    if (demande.current) return;
+  const ouvrir = async () => {
+    if (demande.current || appareil.current) return;
     demande.current = true;
+    let flux: MediaStream | undefined;
+    let contexte: AudioContext | undefined;
     try {
-      const flux = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const appareil = new MediaRecorder(flux, {
-        audioBitsPerSecond: DEBIT_AUDIO,
+      flux = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
       });
-      const morceaux: Blob[] = [];
-      const minuterie = window.setTimeout(() => appareil.stop(), DUREE_MAX_MS);
-      appareil.ondataavailable = (evenement) => morceaux.push(evenement.data);
-      appareil.onstop = () => {
-        window.clearTimeout(minuterie);
-        flux.getTracks().forEach((piste) => piste.stop());
-        setActif(false);
-        surEnregistrement(new Blob(morceaux, { type: appareil.mimeType }));
-      };
-      enregistreur.current = appareil;
-      appareil.start();
+      contexte = new AudioContext({ sampleRate: ECHANTILLONS_PAR_SECONDE });
+      await contexte.audioWorklet.addModule("/micro.js");
+      const lecteur = new AudioWorkletNode(contexte, "micro", {
+        numberOfOutputs: 0,
+      });
+      lecteur.port.onmessage = ({ data }) => rappel.current(data);
+      contexte.createMediaStreamSource(flux).connect(lecteur);
+      // Micro débranché ou autorisation retirée
+      flux.getTracks()[0].onended = fermer;
+      appareil.current = { flux, contexte };
       setActif(true);
-    } catch {
+    } catch (erreur) {
+      console.error("Micro inaccessible", erreur);
+      flux?.getTracks().forEach((piste) => piste.stop());
+      void contexte?.close();
       surErreur(
-        "Le micro est inaccessible. Vérifiez qu'il est branché et autorisé dans le navigateur.",
+        "Le micro est inaccessible. Vérifiez qu'il est branché et autorisé, dans Chrome ou Edge.",
       );
     } finally {
       demande.current = false;
     }
   };
 
-  const basculer = () => {
-    if (enregistreur.current?.state === "recording") enregistreur.current.stop();
-    else void commencer();
-  };
-
-  return { actif, basculer };
+  return { actif, ouvrir, fermer };
 }

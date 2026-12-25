@@ -31,11 +31,11 @@ def point(numero: str, titre: str, reussi: bool, preuve: str) -> None:
 
 
 async def demander(ws, question: str, code: str) -> tuple[list[str], dict, list[dict]]:
-    """Rend les étapes annoncées, la réponse, puis le son de chaque passage."""
+    """Rend les étapes annoncées, la réponse, puis le son de chaque phrase."""
     await ws.send(json.dumps({"type": "question", "question": question, "code": code}))
     etapes, reponse, sons = [], None, []
-    while reponse is None or len(sons) < len(reponse["passages"]):
-        message = json.loads(await asyncio.wait_for(ws.recv(), timeout=300))
+    # La réponse arrive avant la fin des tests, puis une seconde fois, complète
+    while (message := json.loads(await asyncio.wait_for(ws.recv(), timeout=300)))["type"] != "fini":
         if message["type"] == "erreur":
             sys.exit(f"Le serveur répond : {message['message']}")
         if message["type"] == "etape":
@@ -83,7 +83,7 @@ async def main() -> None:
         point("11", "Texte, geste et émotion",
               all(p["geste"] in GESTES and p["emotion"] in EMOTIONS for p in passages),
               ", ".join(f"{p['geste']}/{p['emotion']}" for p in passages))
-        point("12", "Voix", all(s["wav"] for s in sons), f"{len(sons)} passages lus")
+        point("12", "Voix", all(s["wav"] for s in sons), f"{len(sons)} phrases lues")
         point("13", "Lèvres", all(s["levres"] for s in sons),
               f"{sum(len(s['levres']) for s in sons)} formes de bouche")
         print("[À VOIR]  14. Le professeur parle et bouge : dans la page, http://localhost:5173\n")

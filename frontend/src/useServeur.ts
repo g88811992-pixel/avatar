@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { MessageQuestion, MessageServeur } from "./messages";
+import type { MessageFinMicro, MessageQuestion, MessageServeur } from "./messages";
 
 const DELAI_RECONNEXION_MS = 2000;
 
@@ -49,14 +49,17 @@ export function useServeur(surMessage: (message: MessageServeur) => void) {
   }, []);
 
   /** Retourne false si la connexion est fermée : rien n'a été envoyé. */
-  const envoyer = useCallback((message: MessageQuestion | Blob): boolean => {
-    if (socket.current?.readyState !== WebSocket.OPEN) return false;
-    // L'enregistrement du micro part tel quel, en binaire
-    socket.current.send(
-      message instanceof Blob ? message : JSON.stringify(message),
-    );
-    return true;
-  }, []);
+  const envoyer = useCallback(
+    (message: MessageQuestion | MessageFinMicro | ArrayBuffer): boolean => {
+      if (socket.current?.readyState !== WebSocket.OPEN) return false;
+      // Le son du micro part tel quel, en binaire
+      socket.current.send(
+        message instanceof ArrayBuffer ? message : JSON.stringify(message),
+      );
+      return true;
+    },
+    [],
+  );
 
   return { connecte, envoyer };
 }
