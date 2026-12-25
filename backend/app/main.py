@@ -20,8 +20,8 @@ from app.messages import (
     MessageErreur,
     MessageEtape,
     MessageFini,
-    MessageFinMicro,
     MessageQuestion,
+    MessageRaccrocher,
     MessageReponse,
     MessageTranscription,
 )
@@ -33,7 +33,7 @@ journal = logging.getLogger("uvicorn.error")
 
 # Le champ « type » dit quel message le navigateur envoie
 DEMANDES = TypeAdapter(
-    Annotated[MessageQuestion | MessageFinMicro, Field(discriminator="type")]
+    Annotated[MessageQuestion | MessageRaccrocher, Field(discriminator="type")]
 )
 
 
@@ -68,7 +68,7 @@ def sante() -> dict[str, str]:
 
 def lire_demande(
     texte: str,
-) -> MessageQuestion | MessageFinMicro | MessageErreur:
+) -> MessageQuestion | MessageRaccrocher | MessageErreur:
     """Vérifie un message reçu avant de l'utiliser."""
     try:
         return DEMANDES.validate_json(texte)
@@ -217,8 +217,7 @@ async def websocket(ws: WebSocket, conversation: UUID | None = None) -> None:
             if isinstance(demande, MessageErreur):
                 await envoyer(ws, demande)
                 await envoyer(ws, MessageFini())
-            elif isinstance(demande, MessageFinMicro):
-                await comprendre(ws, ecoute)
+            elif isinstance(demande, MessageRaccrocher):
                 ecoute = Ecoute()
             else:
                 # Un mot entendu juste avant la question n'en fait plus partie

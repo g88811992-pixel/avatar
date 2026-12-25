@@ -6,9 +6,9 @@ export interface MessageQuestion {
   code: string;
 }
 
-/** Le micro est coupé : ce qui vient d'être dit est terminé. */
-export interface MessageFinMicro {
-  type: "fin_micro";
+/** Fin de l'appel : une phrase commencée au micro est oubliée. */
+export interface MessageRaccrocher {
+  type: "raccrocher";
 }
 
 export interface PassageParle {

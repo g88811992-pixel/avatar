@@ -33,12 +33,12 @@ class MessageQuestion(BaseModel):
     code: Annotated[str, StringConstraints(max_length=TAILLE_MAX_CODE)] = ""
 
 
-class MessageFinMicro(BaseModel):
-    """L'étudiant a coupé le micro : ce qu'il vient de dire est terminé."""
+class MessageRaccrocher(BaseModel):
+    """Fin de l'appel : une phrase commencée au micro est oubliée."""
 
     model_config = ConfigDict(extra="forbid")
 
-    type: Literal["fin_micro"]
+    type: Literal["raccrocher"]
 
 
 class MessageAccuse(BaseModel):

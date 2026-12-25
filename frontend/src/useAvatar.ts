@@ -83,6 +83,9 @@ const ANTICIPATION_MS = 40;
 
 const PAUSE_ENTRE_PASSAGES = 0.15;
 const PAUSE_ENTRE_PHRASES = 0.25;
+// Temps laissé à l'écho de la voix dans la pièce, avant d'écouter l'étudiant
+const ECHO = 0.2;
+const HORLOGE_FIGEE_MS = 700;
 // Une seconde de voix faible, ajoutée à une phrase qui a une suite
 const ATTENTE = new Array<number>(10).fill(0);
 // Temps pendant lequel l'émotion reste sur le visage après le dernier mot
@@ -119,6 +122,8 @@ class Avatar {
   private enAttente = 0;
   // Passage dont le geste est en cours
   private passage = -1;
+  // Dernier instant du son, et quand il a changé (en millisecondes de la page)
+  private horloge = { temps: -1, vue: 0 };
   private humeur = HUMEURS.neutre;
   private visage: Record<string, number> = {};
   // Temps du corps, en secondes. Il avance aussi avant le premier son, que le
@@ -192,9 +197,16 @@ class Avatar {
     void this.contexte.resume();
   }
 
-  /** Vrai tant que la voix joue : le micro ne doit pas l'entendre. */
+  /**
+   * Vrai tant que la voix joue : le micro ne doit pas l'entendre. Se lit sur
+   * l'horloge du son, car l'image s'arrête quand la page est cachée ou réduite.
+   */
   parle(): boolean {
-    return this.enAttente > 0 || this.phrases.length > 0;
+    this.surveillerHorloge();
+    const fin = this.phrases.at(-1)?.fin;
+    return (
+      this.enAttente > 0 || (fin !== undefined && this.heure() < fin + ECHO)
+    );
   }
 
   /** Arrête la voix et refuse la suite de l'ancienne réponse. */
@@ -263,6 +275,22 @@ class Avatar {
     return this.contexte.currentTime - (this.contexte.outputLatency || 0);
   }
 
+  /**
+   * Chrome laisse parfois l'horloge du son figée, en la disant en marche : l'avatar
+   * reste muet et l'appel attend une réponse qui ne finit jamais. On la relance.
+   */
+  private surveillerHorloge() {
+    const { currentTime, state } = this.contexte;
+    const maintenant = performance.now();
+    if (currentTime !== this.horloge.temps || state !== "running") {
+      this.horloge = { temps: currentTime, vue: maintenant };
+    } else if (maintenant - this.horloge.vue > HORLOGE_FIGEE_MS) {
+      this.horloge.vue = maintenant;
+      console.warn("Horloge du son figée : relance");
+      void this.contexte.suspend().then(() => this.contexte.resume());
+    }
+  }
+
   private ressentir(humeur: string) {
     if (!this.tete || humeur === this.humeur) return;
     this.humeur = humeur;
@@ -273,6 +301,7 @@ class Avatar {
   private animer(ecoule: number) {
     if (!this.tete || !this.gestuelle || !this.regard) return;
     this.temps += ecoule;
+    this.surveillerHorloge();
     const heure = this.heure();
     const phrase = this.phrases.find(
       ({ debut, fin }) => heure >= debut && heure < fin,

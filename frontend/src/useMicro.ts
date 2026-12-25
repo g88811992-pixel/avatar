@@ -14,8 +14,8 @@ function eteindre({ flux, contexte }: Appareil) {
 }
 
 /**
- * Micro en direct : un clic l'ouvre, un clic le ferme. Entre les deux, le son part
- * par blocs de 64 ms et le serveur repère la fin de chaque phrase.
+ * Micro d'un appel : il reste ouvert d'une question à l'autre, jusqu'à « fermer ».
+ * Le son part par blocs de 64 ms et le serveur repère la fin de chaque phrase.
  */
 export function useMicro(
   surSon: (bloc: ArrayBuffer) => void,
@@ -64,7 +64,10 @@ export function useMicro(
       lecteur.port.onmessage = ({ data }) => rappel.current(data);
       contexte.createMediaStreamSource(flux).connect(lecteur);
       // Micro débranché ou autorisation retirée
-      flux.getTracks()[0].onended = fermer;
+      flux.getTracks()[0].onended = () => {
+        fermer();
+        surErreur("Le micro s'est arrêté : l'appel est terminé.");
+      };
       appareil.current = { flux, contexte };
       setActif(true);
     } catch (erreur) {
