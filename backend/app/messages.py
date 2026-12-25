@@ -1,4 +1,4 @@
-"""Format des messages échangés sur le WebSocket.
+"""Format des messages échangés avec la page.
 
 Tout message reçu est vérifié ici avant d'être utilisé.
 Les mêmes formats sont décrits côté React dans frontend/src/messages.ts.
@@ -106,6 +106,12 @@ class MessageAudio(BaseModel):
     wav: str
     # Vide en cas d'échec : la voix est jouée sans mouvement des lèvres
     levres: list[FormeLevres] = []
+
+
+class MessageCodeImage(BaseModel):
+    """Code lu dans une image. Seul message qui ne passe pas par le WebSocket."""
+
+    code: str
 
 
 class MessageFini(BaseModel):

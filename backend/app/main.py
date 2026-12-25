@@ -1,4 +1,4 @@
-"""Point d'entrée du backend : une route de santé et un WebSocket."""
+"""Point d'entrée du backend : la santé, la lecture d'une image et un WebSocket."""
 
 import asyncio
 import base64
@@ -8,15 +8,18 @@ from contextlib import asynccontextmanager
 from typing import Annotated
 from uuid import UUID, uuid4
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
 from app import agent, memoire
+from app.image import TAILLE_MAX_IMAGE, ImageRefusee, extraire_code
+from app.llm import ErreurLLM
 from app.messages import (
     TAILLE_MAX_CODE,
     TAILLE_MAX_QUESTION,
     MessageAccuse,
     MessageAudio,
+    MessageCodeImage,
     MessageErreur,
     MessageEtape,
     MessageFini,
@@ -80,6 +83,29 @@ app = FastAPI(title="Avatar tuteur Python", lifespan=demarrage)
 def sante() -> dict[str, str]:
     """Indique que le serveur est démarré."""
     return {"statut": "ok"}
+
+
+@app.post("/api/image")
+async def lire_une_image(requete: Request) -> MessageCodeImage:
+    """Rend le code visible dans l'image reçue."""
+    # Un autre site ouvert dans le navigateur ne peut pas envoyer ce type de contenu
+    if requete.headers.get("content-type") not in ("image/jpeg", "image/png"):
+        raise HTTPException(415, "Envoyez une image JPEG ou PNG.")
+    image = bytearray()
+    async for bloc in requete.stream():
+        image += bloc
+        if len(image) > TAILLE_MAX_IMAGE:
+            raise HTTPException(413, "Cette image est trop lourde.")
+    try:
+        code = await asyncio.to_thread(extraire_code, bytes(image))
+    except ImageRefusee as erreur:
+        raise HTTPException(422, str(erreur)) from erreur
+    except ErreurLLM as erreur:
+        raise HTTPException(503, str(erreur)) from erreur
+    except Exception as erreur:
+        journal.exception("Erreur inattendue de la lecture d'image")
+        raise HTTPException(500, "La lecture de l'image a échoué.") from erreur
+    return MessageCodeImage(code=code)
 
 
 def lire_demande(
