@@ -10,11 +10,11 @@ __pycache__/
 node_modules/
 dist/
 
-# Personnage sous licence Renderpeople. Seul claudia.glb est suivi, et le dépôt doit
-# rester privé : retirer ce fichier et son historique avant de le rendre public
+# Personnages. Seul professeur.glb est suivi. Le dépôt doit rester privé : l'historique
+# contient l'ancien personnage, Claudia, sous licence Renderpeople
 *.fbx
 *.glb
-!frontend/public/avatar/claudia.glb
+!frontend/public/avatar/professeur.glb
 
 # Documentation téléchargée et base ChromaDB : reconstruites localement
 backend/donnees/

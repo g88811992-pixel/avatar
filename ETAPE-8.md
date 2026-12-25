@@ -1,5 +1,7 @@
 # Étapes 8 et 9 : l'avatar, ses gestes, ses émotions et ses lèvres
 
+> **Depuis, Claudia a été remplacée** par votre avatar Avaturn. Ce guide raconte la première version. Pour le personnage actuel, sa licence et la façon de le refaire, lisez CORRECTIONS-2.md.
+
 ## 1. Concept
 
 Claudia devient le professeur. Quand une réponse arrive, elle la dit à voix haute, bouge les lèvres, fait un geste et prend une expression.

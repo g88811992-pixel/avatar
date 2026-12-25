@@ -3,13 +3,14 @@ import {
   type Interpolant,
   type Object3D,
   Quaternion,
+  Vector3,
 } from "three";
 
 // Temps de passage en douceur d'un mouvement au suivant, en secondes
-const FONDU = 0.6;
+const FONDU = 0.8;
 
 // Pour la tête, le geste s'ajoute au regard de TalkingHead vers l'étudiant.
-// Le buste et les bras, eux, suivent entièrement le geste.
+// Le reste du corps, lui, suit entièrement le geste.
 const OS_AJOUTES = new Set(["Neck", "Head"]);
 
 /** Passe de 0 à 1 sans départ ni arrêt brusque. */
@@ -35,12 +36,18 @@ interface Piste {
 class Geste {
   readonly duree: number;
   private pistes: Piste[] = [];
+  // Le bassin se déplace aussi : le poids passe d'une jambe à l'autre
+  private bassin: { os: Object3D; valeurs: Interpolant } | null = null;
 
   constructor(clip: AnimationClip, squelette: Object3D, repos: AnimationClip) {
     this.duree = clip.duration;
     for (const piste of clip.tracks) {
       const [nom, propriete] = piste.name.split(".");
       const os = squelette.getObjectByName(nom);
+      if (os && nom === "Hips" && propriete === "position") {
+        const valeurs = piste.InterpolantFactoryMethodLinear(new Float32Array(3));
+        this.bassin = { os, valeurs };
+      }
       if (!os || propriete !== "quaternion") continue;
       this.pistes.push({
         os,
@@ -57,6 +64,10 @@ class Geste {
       cible.fromArray(valeurs.evaluate(temps));
       if (neutre) cible.premultiply(neutre).premultiply(os.quaternion);
       os.quaternion.slerp(cible, poids);
+    }
+    if (this.bassin) {
+      const { os, valeurs } = this.bassin;
+      os.position.lerp(new Vector3().fromArray(valeurs.evaluate(temps)), poids);
     }
   }
 }

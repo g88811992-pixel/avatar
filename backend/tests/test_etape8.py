@@ -16,7 +16,7 @@ from app.reponse import PassageParle
 from app.voix.levres import SONS, depuis_phonemes, depuis_son
 from app.voix.parler import synthetiser
 
-PERSONNAGE = Path(__file__).parents[2] / "frontend/public/avatar/claudia.glb"
+PERSONNAGE = Path(__file__).parents[2] / "frontend/public/avatar/professeur.glb"
 client = TestClient(app)
 
 
@@ -24,7 +24,7 @@ client = TestClient(app)
 def glb() -> dict:
     """Description JSON placée au début du fichier GLB."""
     if not PERSONNAGE.exists():
-        pytest.skip("claudia.glb n'est pas dans frontend/public/avatar")
+        pytest.skip("professeur.glb n'est pas dans frontend/public/avatar")
     contenu = PERSONNAGE.read_bytes()
     taille = struct.unpack("<I", contenu[12:16])[0]
     return json.loads(contenu[20 : 20 + taille])
@@ -35,7 +35,11 @@ def test_le_llm_ne_connait_que_les_gestes_du_personnage(glb):
 
 
 def test_le_visage_a_toutes_les_formes_utilisees(glb):
-    formes = set(glb["meshes"][0]["extras"]["targetNames"])
+    formes = {
+        forme
+        for maillage in glb["meshes"]
+        for forme in maillage.get("extras", {}).get("targetNames", [])
+    }
     assert {f"viseme_{viseme}" for viseme in SONS} <= formes
     assert {"mouthSmileLeft", "mouthFrownLeft", "eyeWideLeft", "eyeBlinkLeft"} <= formes
 

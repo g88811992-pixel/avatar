@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { adoucir, Gestuelle } from "./gestes";
 import type { FormeLevres, PassageParle } from "./messages";
 
-const PERSONNAGE = "/avatar/claudia.glb";
+const PERSONNAGE = "/avatar/professeur.glb";
 
 // Émotion du backend, puis humeur de TalkingHead
 const HUMEURS: Record<PassageParle["emotion"], string> = {
@@ -15,10 +15,11 @@ const HUMEURS: Record<PassageParle["emotion"], string> = {
 
 // Expressions réglées pour ce personnage avec les formes de son visage (0 à 1)
 const VISAGES: Record<string, Record<string, number>> = {
-  neutral: { eyesLookDown: 0.1 },
+  // Un léger sourire : au repos, son visage paraît sévère
+  neutral: { eyesLookDown: 0.1, mouthSmileLeft: 0.2, mouthSmileRight: 0.2 },
   joie: {
-    mouthSmileLeft: 0.55,
-    mouthSmileRight: 0.55,
+    mouthSmileLeft: 0.75,
+    mouthSmileRight: 0.75,
     cheekSquintLeft: 0.4,
     cheekSquintRight: 0.4,
     browInnerUp: 0.2,
@@ -38,6 +39,15 @@ const VISAGES: Record<string, Record<string, number>> = {
     jawOpen: 0.12,
   },
 };
+
+// Formes du visage commandées par l'émotion. Le regard reste à TalkingHead.
+const FORMES_VISAGE = [
+  ...new Set(Object.values(VISAGES).flatMap((v) => Object.keys(v))),
+].filter((forme) => forme !== "eyesLookDown");
+
+// Temps pour faire l'essentiel (63 %) du chemin vers une nouvelle expression, en
+// secondes. Laissé à TalkingHead, un sourire n'était pas arrivé après 3 secondes.
+const VITESSE_EMOTION = 0.25;
 
 // Une seule posture, debout et droite : TalkingHead en changeait au hasard, avec
 // la main sur la hanche ou un demi-tour. Le buste et les bras vivent par les gestes.
@@ -98,6 +108,8 @@ class Avatar {
   private muet = true;
   private passages: Passage[] = [];
   private humeur = HUMEURS.neutre;
+  private visage: Record<string, number> = {};
+  private derniereHeure = 0;
 
   /** Charge le personnage une fois. Rend la fonction qui le retire. */
   charger(cadre: HTMLElement, surEtat: (texte: string) => void): () => void {
@@ -113,7 +125,7 @@ class Avatar {
         update: () => this.animer(),
         // Fluidité des gestes : autant d'images que l'écran, jusqu'à 60
         modelFPS: 60,
-        // Claudia regarde l'étudiant la plupart du temps
+        // Le professeur regarde l'étudiant la plupart du temps
         avatarIdleEyeContact: 0.8,
         avatarIdleHeadMove: 0.3,
         cameraView: "upper",
@@ -121,7 +133,7 @@ class Avatar {
         // Recul suffisant pour voir les mains
         cameraDistance: 1.2,
         cameraY: 0.72,
-        // Lumière douce : le chemisier blanc garde ses plis
+        // Lumière douce : la chemise blanche garde ses plis
         lightAmbientIntensity: 0.4,
         lightDirectIntensity: 14,
       });
@@ -132,7 +144,13 @@ class Avatar {
       for (const [nom, baseline] of Object.entries(VISAGES)) {
         tete.animMoods[nom] = { ...calme, anims, baseline };
       }
-      await tete.showAvatar({ url: PERSONNAGE, body: "F", avatarMood: "neutral" });
+      await tete.showAvatar({
+        url: PERSONNAGE,
+        body: "F",
+        avatarMood: "neutral",
+        // Baisse un peu le menton, trop haut dans la pose de TalkingHead
+        baseline: { headRotateX: 0.12 },
+      });
       if (retire) return;
       this.gestuelle = new Gestuelle(tete.animations, tete.armature);
       this.tete = tete;
@@ -235,11 +253,27 @@ class Avatar {
       this.ressentir(HUMEURS.neutre);
     }
     this.gestuelle.animer(heure);
+    this.bougerVisage(this.tete, heure);
     this.bougerLevres(
       this.tete,
       passage?.levres ?? [],
       passage ? (heure - passage.debut) * 1000 + ANTICIPATION_MS : 0,
     );
+  }
+
+  /** Rapproche le visage de l'émotion en cours, un peu à chaque image. */
+  private bougerVisage(tete: TalkingHead, heure: number) {
+    const ecoule = Math.max(0, heure - this.derniereHeure);
+    this.derniereHeure = heure;
+    const pas = 1 - Math.exp(-ecoule / VITESSE_EMOTION);
+    for (const nom of FORMES_VISAGE) {
+      const but = VISAGES[this.humeur][nom] ?? 0;
+      const avant = this.visage[nom] ?? 0;
+      this.visage[nom] = avant + (but - avant) * pas;
+      const forme = tete.mtAvatar[nom];
+      forme.realtime = this.visage[nom];
+      forme.needsUpdate = true;
+    }
   }
 
   private bougerLevres(tete: TalkingHead, levres: FormeLevres[], ms: number) {
