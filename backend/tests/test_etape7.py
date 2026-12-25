@@ -31,7 +31,7 @@ def test_texte_prononcable():
 
 
 def test_la_bouche_puis_les_oreilles():
-    son = synthetiser("Quelle est la différence entre une liste et un tuple ?")
+    son, _, _ = synthetiser("Quelle est la différence entre une liste et un tuple ?")
     with wave.open(BytesIO(son)) as fichier:
         assert 2 < fichier.getnframes() / fichier.getframerate() < 6
     texte = transcrire(son)
@@ -56,7 +56,7 @@ def test_micro_par_le_websocket():
     with client.websocket_connect("/ws") as ws:
         ws.send_bytes(b"pas du son")
         assert ws.receive_json()["type"] == "erreur"
-        ws.send_bytes(synthetiser("Corrige ce code."))
+        ws.send_bytes(synthetiser("Corrige ce code.")[0])
         recu = ws.receive_json()
     assert recu["type"] == "transcription"
     assert "code" in recu["texte"]

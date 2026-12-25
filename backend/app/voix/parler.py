@@ -18,6 +18,7 @@ from threading import Lock
 from huggingface_hub import hf_hub_download
 from huggingface_hub.errors import LocalEntryNotFoundError
 from piper_tts import PiperVoice, SynthesisConfig
+from piper_tts.voice import PhonemeAlignment
 
 DEPOT = "rhasspy/piper-voices"
 # Version exacte des voix sur Hugging Face
@@ -53,7 +54,12 @@ def _telecharger(fichier: str) -> str:
 @lru_cache(maxsize=1)
 def charger_voix() -> PiperVoice:
     """Charge la voix une seule fois."""
-    return PiperVoice.load(_telecharger(VOIX), config_path=_telecharger(f"{VOIX}.json"))
+    return PiperVoice.load(
+        _telecharger(VOIX),
+        config_path=_telecharger(f"{VOIX}.json"),
+        # Demande à Piper l'instant de chaque son, pour les lèvres
+        include_alignments=True,
+    )
 
 
 def preparer(texte: str) -> str:
@@ -65,16 +71,26 @@ def preparer(texte: str) -> str:
     return " ".join(texte.split())
 
 
-def synthetiser(texte: str) -> bytes:
-    """Rend le son au format WAV, que Rhubarb sait lire."""
+def synthetiser(texte: str) -> tuple[bytes, list[PhonemeAlignment], int]:
+    """Rend le son au format WAV, ses phonèmes et sa fréquence.
+
+    La liste des phonèmes est vide si Piper n'a pas pu les situer dans le son.
+    """
     sortie = BytesIO()
     with _verrou, wave.open(sortie, "wb") as fichier:
-        charger_voix().synthesize_wav(preparer(texte), fichier, syn_config=REGLAGES)
-    return sortie.getvalue()
+        voix = charger_voix()
+        phonemes = voix.synthesize_wav(
+            preparer(texte), fichier, syn_config=REGLAGES, include_alignments=True
+        )
+        frequence, duree = fichier.getframerate(), fichier.getnframes()
+    # Une phrase sans phonèmes décalerait toutes les suivantes : on les refuse tous
+    if phonemes is None or sum(p.num_samples for p in phonemes) != duree:
+        phonemes = []
+    return sortie.getvalue(), phonemes, frequence
 
 
 if __name__ == "__main__":
     if len(sys.argv) != 3:
         sys.exit('Usage : python -m app.voix.parler "Bonjour !" bonjour.wav')
-    Path(sys.argv[2]).write_bytes(synthetiser(sys.argv[1]))
+    Path(sys.argv[2]).write_bytes(synthetiser(sys.argv[1])[0])
     print(f"Son enregistré dans {sys.argv[2]}")

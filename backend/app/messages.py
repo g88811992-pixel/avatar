@@ -91,7 +91,7 @@ class MessageAudio(BaseModel):
     passage: int
     # Fichier WAV codé en base64, car le JSON ne transporte que du texte
     wav: str
-    # Vide si Rhubarb a échoué : la voix est jouée sans mouvement des lèvres
+    # Vide en cas d'échec : la voix est jouée sans mouvement des lèvres
     levres: list[FormeLevres] = []
 
 

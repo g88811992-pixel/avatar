@@ -72,8 +72,8 @@ def historiques(monkeypatch):
         yield reponse(f"Réponse à {demande.question}")
 
     monkeypatch.setattr(agent, "repondre", simule)
-    monkeypatch.setattr(main, "synthetiser", lambda texte: b"")
-    monkeypatch.setattr(main, "animer", lambda son: [])
+    monkeypatch.setattr(main, "synthetiser", lambda texte: (b"", [], 22050))
+    monkeypatch.setattr(main, "depuis_son", lambda son: [])
     return recus
 
 

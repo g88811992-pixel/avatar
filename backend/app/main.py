@@ -20,7 +20,7 @@ from app.messages import (
     MessageTranscription,
 )
 from app.voix.ecouter import AudioInvalide, transcrire
-from app.voix.levres import animer
+from app.voix.levres import depuis_phonemes, depuis_son
 from app.voix.parler import synthetiser
 
 app = FastAPI(title="Avatar tuteur Python")
@@ -72,7 +72,9 @@ async def parler(ws: WebSocket, reponse: MessageReponse) -> None:
     """Envoie la voix passage par passage : la lecture commence dès le premier."""
     for numero, passage in enumerate(reponse.passages):
         try:
-            son = await asyncio.to_thread(synthetiser, passage.dit)
+            son, phonemes, frequence = await asyncio.to_thread(
+                synthetiser, passage.dit
+            )
         except Exception:
             # Sans voix, l'étudiant garde la réponse écrite
             journal.exception("Erreur inattendue de la synthèse vocale")
@@ -80,9 +82,12 @@ async def parler(ws: WebSocket, reponse: MessageReponse) -> None:
             await envoyer(ws, MessageErreur(message=message))
             return
         try:
-            levres = await asyncio.to_thread(animer, son)
+            if phonemes:
+                levres = depuis_phonemes(phonemes, frequence)
+            else:
+                levres = await asyncio.to_thread(depuis_son, son)
         except Exception:
-            journal.exception("Rhubarb a échoué : voix sans mouvement des lèvres")
+            journal.exception("Voix sans mouvement des lèvres")
             levres = []
         wav = base64.b64encode(son).decode("ascii")
         await envoyer(ws, MessageAudio(passage=numero, wav=wav, levres=levres))

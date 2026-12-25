@@ -2,7 +2,7 @@
 
 Le fichier FBX est seulement lu : il n'est jamais modifié.
 À lancer avec le module Python de Blender (bpy 5.3.1, Python 3.13) :
-    python preparer_avatar.py dossier_du_fbx claudia.glb
+    python preparer_avatar.py dossier_du_fbx dossier_des_gestes claudia.glb
 """
 
 import sys
@@ -55,9 +55,12 @@ def exporter(sortie: Path) -> None:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
-        sys.exit("Usage : python preparer_avatar.py dossier_du_fbx claudia.glb")
+    if len(sys.argv) != 4:
+        sys.exit(
+            "Usage : python preparer_avatar.py "
+            "dossier_du_fbx dossier_des_gestes claudia.glb"
+        )
     armature, _ = preparer(Path(sys.argv[1]))
-    gestes.creer_tout(armature)
-    exporter(Path(sys.argv[2]))
-    print(f"Avatar enregistré dans {sys.argv[2]}")
+    gestes.creer_tout(armature, Path(sys.argv[2]))
+    exporter(Path(sys.argv[3]))
+    print(f"Avatar enregistré dans {sys.argv[3]}")
