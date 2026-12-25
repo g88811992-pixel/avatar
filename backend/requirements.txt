@@ -27,6 +27,9 @@ piper-tts==1.9.2
 # Permet à Piper de donner l'instant de chaque son, pour les lèvres
 onnx==1.24.0
 
+# Import d'une image : format et dimensions
+pillow==13.0.0
+
 # Tests du backend
 pytest==9.2.0
 httpx2==2.18.1

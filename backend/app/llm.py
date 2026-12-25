@@ -24,7 +24,7 @@ MODELE_RAPIDE = "openai/gpt-oss-20b"
 MODELE_PRINCIPAL = "openai/gpt-oss-120b"
 # Les deux modèles précédents ne lisent que du texte. Celui-ci voit aussi les images
 MODELE_VISION = "qwen/qwen3.8-27b"
-# Environ 350 lignes de code. La limite gratuite est de 8 000 jetons par minute,
+# Environ 250 lignes de code. La limite gratuite est de 8 000 jetons par minute,
 # image comprise (2 048 jetons)
 JETONS_MAX_IMAGE = 4_000
 
