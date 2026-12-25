@@ -12,6 +12,8 @@ from app.analyse_statique import ResultatAnalyse, analyser
 from app.codebert.classifieur import Classement, ModeleAbsent, classer
 from app.execution_tests import ResultatTests, executer_tests
 from app.llm import MODELE_PRINCIPAL, ErreurLLM, demander_json
+from app.rag.decoupage import PARTIES
+from app.rag.lexical import Filtre
 from app.rag.recherche import BaseAbsente, PassageTrouve, rechercher
 from app.reponse import TestsGeneres
 
@@ -19,6 +21,8 @@ from app.reponse import TestsGeneres
 TAILLE_MAX_EXTRAIT = 700
 NB_MAX_EXTRAITS = 8
 NB_MAX_DIAGNOSTICS = 20
+# Au-delà, une formulation de plus allonge la recherche sans l'améliorer
+NB_MAX_VARIANTES = 2
 
 # Un programme correct ne lève jamais ces erreurs : aucun test ne doit les attendre
 ERREURS_ACCIDENTELLES = {"NameError", "UnboundLocalError", "SyntaxError"}
@@ -32,7 +36,17 @@ ANNONCES = {
 }
 
 
-def _decrire(nom: str, description: str, parametres: dict[str, str]) -> dict:
+def _texte(description: str) -> dict:
+    """Décrit un paramètre d'outil qui contient du texte."""
+    return {"type": "string", "description": description}
+
+
+def _decrire(
+    nom: str,
+    description: str,
+    parametres: dict[str, dict],
+    obligatoires: tuple[str, ...] = (),
+) -> dict:
     """Décrit un outil au format attendu par l'API Groq."""
     return {
         "type": "function",
@@ -41,11 +55,8 @@ def _decrire(nom: str, description: str, parametres: dict[str, str]) -> dict:
             "description": description,
             "parameters": {
                 "type": "object",
-                "properties": {
-                    cle: {"type": "string", "description": texte}
-                    for cle, texte in parametres.items()
-                },
-                "required": list(parametres),
+                "properties": parametres,
+                "required": list(obligatoires),
                 "additionalProperties": False,
             },
         },
@@ -56,7 +67,22 @@ OUTIL_DOCUMENTATION = _decrire(
     "rechercher_documentation",
     "Cherche des extraits de la documentation officielle de Python. "
     "À appeler dès qu'ils peuvent rendre la réponse plus précise ou plus sûre.",
-    {"requete": "Requête en anglais, avec les noms Python utiles."},
+    {
+        "requete": _texte("Requête en anglais, avec les noms Python utiles."),
+        "variantes": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "Deux autres formulations en anglais, avec d'autres mots.",
+        },
+        "partie": _texte(
+            "tutorial, library, reference, faq, howto ou glossary. Vide dans le doute."
+        ),
+        "module": _texte(
+            "Module de la bibliothèque standard, par exemple json. Vide sinon."
+        ),
+    },
+    # Groq refuse un appel incomplet : un oubli ne doit pas empêcher la recherche
+    obligatoires=("requete",),
 )
 OUTILS_CODE = [
     _decrire(
@@ -90,6 +116,22 @@ def _syntaxe_valide(code: str) -> bool:
     except (SyntaxError, ValueError):
         return False
     return True
+
+
+def _lire_variantes(valeur: object) -> list[str]:
+    """Garde les formulations utilisables. Sans elles, la recherche a quand même lieu."""
+    if not isinstance(valeur, list):
+        return []
+    textes = [v.strip() for v in valeur if isinstance(v, str)]
+    return [texte for texte in textes if texte][:NB_MAX_VARIANTES]
+
+
+def _lire_filtre(partie: object, module: object) -> Filtre:
+    """Garde un filtre valable. Une partie inconnue est ignorée."""
+    return Filtre(
+        partie=partie if partie in (*PARTIES, "glossary") else "",
+        module=module.strip() if isinstance(module, str) else "",
+    )
 
 
 def bloc(nom: str, contenu: str) -> str:
@@ -132,7 +174,11 @@ class Enquete:
             if nom == "classer_defauts":
                 return self.classer_defauts()
             if nom == "rechercher_documentation":
-                return self.rechercher_documentation(str(valeurs["requete"]))
+                return self.rechercher_documentation(
+                    str(valeurs["requete"]),
+                    _lire_variantes(valeurs.get("variantes")),
+                    _lire_filtre(valeurs.get("partie"), valeurs.get("module")),
+                )
             if nom == "generate_tests":
                 return self.generate_tests()
             if nom == "run_tests":
@@ -159,10 +205,12 @@ class Enquete:
                 self._noter_panne(f"CodeBERT non utilisé : {erreur}")
         return self.texte_classement()
 
-    def rechercher_documentation(self, requete: str) -> str:
+    def rechercher_documentation(
+        self, requete: str, variantes: list[str], filtre: Filtre
+    ) -> str:
         self.nb_recherches += 1
         try:
-            trouves = rechercher(requete)
+            trouves = rechercher(requete, variantes, filtre)
         except BaseAbsente as erreur:
             self._noter_panne(f"Documentation non consultée : {erreur}")
             return "Erreur : la documentation n'est pas disponible."

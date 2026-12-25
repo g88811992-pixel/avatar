@@ -25,6 +25,7 @@ from app.messages import (
     MessageReponse,
     MessageTranscription,
 )
+from app.rag.recherche import BaseAbsente, rechercher
 from app.voix.ecouter import AudioInvalide, Ecoute, prechauffer
 from app.voix.levres import depuis_phonemes, depuis_son
 from app.voix.parler import phrases, synthetiser
@@ -49,12 +50,27 @@ async def preparer_la_voix() -> None:
         journal.exception("La voix n'a pas pu être préparée")
 
 
+async def preparer_la_documentation() -> None:
+    try:
+        await asyncio.to_thread(rechercher, "list")
+        journal.info("La documentation est prête.")
+    except BaseAbsente as erreur:
+        journal.warning("%s", erreur)
+    except Exception:
+        # Nouvel essai à la première recherche
+        journal.exception("La documentation n'a pas pu être préparée")
+
+
 @asynccontextmanager
 async def demarrage(_: FastAPI) -> AsyncIterator[None]:
-    """Prépare la voix en arrière-plan, sans retarder l'ouverture de la page."""
-    preparation = asyncio.create_task(preparer_la_voix())
+    """Prépare la voix et la documentation, sans retarder l'ouverture de la page."""
+    preparations = [
+        asyncio.create_task(preparer_la_voix()),
+        asyncio.create_task(preparer_la_documentation()),
+    ]
     yield
-    preparation.cancel()
+    for preparation in preparations:
+        preparation.cancel()
 
 
 app = FastAPI(title="Avatar tuteur Python", lifespan=demarrage)
