@@ -65,6 +65,13 @@ main {
   min-height: 0;
 }
 
+.barre {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #a5abb8;
+}
+
 .codes .editeur {
   flex: 1;
   min-height: 0;

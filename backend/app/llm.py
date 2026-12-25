@@ -4,6 +4,7 @@ Groq n'accepte pas les outils et le format JSON imposé dans la même requête :
 il y a donc une fonction pour chaque usage.
 """
 
+import base64
 from functools import lru_cache
 from pathlib import Path
 from typing import TypeVar
@@ -21,6 +22,11 @@ DOSSIER_PROMPTS = DOSSIER_BACKEND / "prompt"
 # les tâches simples, le grand garde son quota pour les tests et la réponse.
 MODELE_RAPIDE = "openai/gpt-oss-20b"
 MODELE_PRINCIPAL = "openai/gpt-oss-120b"
+# Les deux modèles précédents ne lisent que du texte. Celui-ci voit aussi les images
+MODELE_VISION = "qwen/qwen3.8-27b"
+# Environ 90 lignes de code. La limite gratuite est de 8 000 jetons par minute,
+# image comprise (2 048 jetons)
+JETONS_MAX_IMAGE = 4_000
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -57,10 +63,9 @@ def _client() -> groq.Groq:
 
 def _appeler(**options) -> ChatCompletion:
     """Appelle Groq et traduit les erreurs en messages compréhensibles."""
+    options = {"reasoning_effort": "low", "temperature": 0.2} | options
     try:
-        return _client().chat.completions.create(
-            reasoning_effort="low", temperature=0.2, **options
-        )
+        return _client().chat.completions.create(**options)
     except groq.AuthenticationError as erreur:
         raise ErreurLLM("Groq refuse la clé : vérifiez GROQ_API_KEY.") from erreur
     except groq.RateLimitError as erreur:
@@ -122,3 +127,35 @@ def demander_outil(messages: list, outils: list[dict]) -> ChatCompletionMessage 
         except groq.BadRequestError:
             continue
     return None
+
+
+def lire_image(image: bytes, type_mime: str) -> str:
+    """Envoie une image au modèle de vision et rend le texte de sa réponse."""
+    # Sans la règle de sécurité commune : elle parle de blocs absents ici, et ce prompt
+    # contient sa propre règle. Il n'a pas d'exemple chiffré : le modèle le recopiait
+    prompt = Path(DOSSIER_PROMPTS, "6_lire_image.md").read_text(encoding="utf-8")
+    adresse = f"data:{type_mime};base64,{base64.b64encode(image).decode('ascii')}"
+    try:
+        choix = _appeler(
+            model=MODELE_VISION,
+            messages=[
+                {"role": "system", "content": prompt},
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": "Recopie le code de cette image."},
+                        {"type": "image_url", "image_url": {"url": adresse}},
+                    ],
+                },
+            ],
+            # Recopier ne demande ni réflexion ni imagination
+            reasoning_effort="none",
+            temperature=0,
+            max_completion_tokens=JETONS_MAX_IMAGE,
+        ).choices[0]
+    except groq.BadRequestError as erreur:
+        raise ErreurLLM("Groq n'a pas pu lire cette image.") from erreur
+    if choix.finish_reason == "length":
+        # Un code coupé au milieu ferait croire à une erreur de l'étudiant
+        raise ErreurLLM("Cette image contient trop de code. Importez-la en deux fois.")
+    return choix.message.content or ""

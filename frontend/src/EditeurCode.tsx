@@ -1,7 +1,7 @@
 import Editor, { loader } from "@monaco-editor/react";
 import * as monaco from "monaco-editor";
 import EditorWorker from "monaco-editor/editor/editor.worker?worker";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 
 // Par défaut, @monaco-editor/react télécharge Monaco depuis un CDN.
 // On utilise plutôt la version installée par npm, dont le numéro est fixé.
@@ -27,6 +27,12 @@ export function EditeurCode({
 }: Props) {
   const [editeur, setEditeur] =
     useState<monaco.editor.IStandaloneCodeEditor | null>(null);
+
+  // Un code venu d'ailleurs (image importée) va remplacer celui de l'éditeur. Cette
+  // étape le sépare des dernières frappes : Ctrl+Z rend l'ancien code en entier
+  useLayoutEffect(() => {
+    if (editeur && editeur.getValue() !== code) editeur.pushUndoStop();
+  }, [editeur, code]);
 
   useEffect(() => {
     if (!editeur || lignes.length === 0) return;

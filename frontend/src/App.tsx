@@ -1,5 +1,6 @@
-import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type ChangeEvent, type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { EditeurCode } from "./EditeurCode";
+import { lireCode } from "./image";
 import type { MessageReponse, MessageServeur, PassageParle } from "./messages";
 import { Reponse } from "./Reponse";
 import { useAvatar } from "./useAvatar";
@@ -23,6 +24,11 @@ export function App() {
   const [etape, setEtape] = useState("");
   // Les numéros de ligne ne valent que pour le code envoyé
   const [codeModifie, setCodeModifie] = useState(false);
+
+  // Import d'une image : ce qui se passe, puis ce que l'étudiant doit vérifier
+  const [lecture, setLecture] = useState(false);
+  const [avisImage, setAvisImage] = useState("");
+  const choixImage = useRef<HTMLInputElement>(null);
 
   // Le son arrive après la réponse : il y retrouve son geste et son émotion
   const passages = useRef<PassageParle[]>([]);
@@ -111,6 +117,25 @@ export function App() {
     setEntendu("");
   };
 
+  const importer = async (evenement: ChangeEvent<HTMLInputElement>) => {
+    const fichier = evenement.target.files?.[0];
+    // Sans cela, choisir deux fois la même image ne ferait rien
+    evenement.target.value = "";
+    if (!fichier) return;
+    setErreur("");
+    setAvisImage("");
+    setLecture(true);
+    try {
+      setCode(await lireCode(fichier));
+      setCodeModifie(true);
+      setAvisImage("Code importé : comparez-le avec l'image. Ctrl+Z rend l'ancien code.");
+    } catch (probleme) {
+      setErreur((probleme as Error).message);
+    } finally {
+      setLecture(false);
+    }
+  };
+
   const lignes = useMemo(
     () =>
       codeModifie
@@ -130,6 +155,25 @@ export function App() {
 
       <main>
         <div className="codes">
+          <div className="barre">
+            <button
+              type="button"
+              disabled={lecture}
+              title="L'image est envoyée à Groq, qui y lit le code"
+              onClick={() => choixImage.current?.click()}
+            >
+              {lecture ? "Lecture de l'image…" : "Importer une image"}
+            </button>
+            <input
+              ref={choixImage}
+              type="file"
+              accept="image/*"
+              aria-label="Image contenant du code"
+              hidden
+              onChange={importer}
+            />
+            <span role="status">{avisImage}</span>
+          </div>
           <section className="editeur" aria-label="Code de l'étudiant">
             <EditeurCode
               code={code}
@@ -138,6 +182,7 @@ export function App() {
               surChangement={(valeur) => {
                 setCode(valeur);
                 setCodeModifie(true);
+                setAvisImage("");
               }}
             />
           </section>
