@@ -230,7 +230,10 @@ def _assembler(
         )
         for passage in reponse.passages
     ]
-    passages = [passage for passage in passages if passage.dit]
+    code_affiche = bool(reponse.code or enquete.code)
+    passages = [
+        _accorder_geste(passage, code_affiche) for passage in passages if passage.dit
+    ]
     if not passages:
         raise ErreurLLM("Le modèle a donné une réponse vide. Reposez votre question.")
     if annonce := annoncer_tests(enquete.resultats, tests_apres, bool(reponse.code)):
@@ -249,6 +252,20 @@ def _assembler(
         tests_avant=enquete.resultats,
         tests_apres=tests_apres,
     )
+
+
+def _accorder_geste(passage: PassageParle, code_affiche: bool) -> PassageParle:
+    """Corrige un geste ou une émotion qui contredirait la phrase, malgré le prompt."""
+    geste, emotion = passage.geste, passage.emotion
+    if geste == "montrer" and not passage.lignes and not code_affiche:
+        geste = "expliquer"  # rien à montrer dans l'éditeur
+    if geste == "rire" and passage.lignes:
+        geste = "expliquer"  # on ne rit pas du code de l'étudiant
+    if geste == "expliquer" and passage.dit.rstrip(" »\"").endswith("?"):
+        geste = "reflechir"  # une question posée à l'étudiant l'invite à chercher
+    if geste in ("feliciter", "rire") and emotion == "tristesse":
+        emotion = "joie"
+    return passage.model_copy(update={"geste": geste, "emotion": emotion})
 
 
 def _sans_bilan_de_tests(texte: str) -> str:
