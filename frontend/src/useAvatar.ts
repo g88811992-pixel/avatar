@@ -1,6 +1,6 @@
 import { TalkingHead } from "@met4citizen/talkinghead";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { type AnimationClip, Quaternion, Vector3 } from "three";
+import { adoucir, Gestuelle } from "./gestes";
 import type { FormeLevres, PassageParle } from "./messages";
 
 const PERSONNAGE = "/avatar/claudia.glb";
@@ -15,6 +15,7 @@ const HUMEURS: Record<PassageParle["emotion"], string> = {
 
 // Expressions réglées pour ce personnage avec les formes de son visage (0 à 1)
 const VISAGES: Record<string, Record<string, number>> = {
+  neutral: { eyesLookDown: 0.1 },
   joie: {
     mouthSmileLeft: 0.55,
     mouthSmileRight: 0.55,
@@ -38,37 +39,65 @@ const VISAGES: Record<string, Record<string, number>> = {
   },
 };
 
-// Temps pendant lequel l'émotion reste sur le visage après le dernier mot
-const RETOUR_AU_CALME_MS = 800;
+// Une seule posture, debout et droite : TalkingHead en changeait au hasard, avec
+// la main sur la hanche ou un demi-tour. Le buste et les bras vivent par les gestes.
+const POSTURE = {
+  name: "pose",
+  delay: [10000, 20000],
+  vs: { pose: ["straight"] },
+};
 
-/** Rend les gestes du GLB utilisables par playAnimation. */
-function preparerGeste(clip: AnimationClip) {
-  // Seules les rotations et la place du bassin changent
-  clip.tracks = clip.tracks.filter(
-    ({ name }) => name.endsWith(".quaternion") || name === "Hips.position",
-  );
-  const props: Record<string, Quaternion | Vector3> = {};
-  for (const { name, values } of clip.tracks) {
-    props[name] = name.endsWith(".quaternion")
-      ? new Quaternion().fromArray(values)
-      : new Vector3().fromArray(values);
-  }
-  return { url: `${clip.name}-0`, clip, pose: { standing: true, props } };
+// Ouverture de la bouche pour chaque son. Fermée (« p », « f ») : forme complète
+const FORCES: Record<string, number> = {
+  PP: 1,
+  FF: 1,
+  aa: 0.75,
+  E: 0.65,
+  I: 0.65,
+  O: 0.75,
+  U: 0.8,
+  CH: 0.7,
+  SS: 0.55,
+  DD: 0.45,
+  nn: 0.45,
+  kk: 0.35,
+  RR: 0.35,
+};
+
+// Demi-durée du passage d'une forme de bouche à la suivante, en millisecondes
+const TRANSITION_MS = 40;
+
+// La bouche se place juste avant le son, comme chez une vraie personne. Cela
+// compense aussi le temps d'affichage de l'image à l'écran.
+const ANTICIPATION_MS = 40;
+
+const PAUSE_ENTRE_PASSAGES = 0.15;
+// Temps pendant lequel l'émotion reste sur le visage après le dernier mot
+const RETOUR_AU_CALME = 0.8;
+
+interface Passage {
+  // Instants sur l'horloge du son, en secondes
+  debut: number;
+  fin: number;
+  levres: FormeLevres[];
+  geste: PassageParle["geste"];
+  emotion: PassageParle["emotion"];
+  source: AudioBufferSourceNode;
+  commence: boolean;
 }
 
-/** Le professeur : la lecture du son commande les lèvres, le geste et l'émotion. */
+/** Le professeur : le son entendu commande les lèvres, le geste et l'émotion. */
 class Avatar {
   private contexte = new AudioContext();
-  // Vide tant que le personnage n'est pas chargé
+  // Vides tant que le personnage n'est pas chargé
   private tete: TalkingHead | null = null;
+  private gestuelle: Gestuelle | null = null;
   private file: Promise<void> = Promise.resolve();
   // Change à chaque coupure : un son demandé avant n'est plus joué
   private tour = 0;
   private muet = true;
-  private dernier = 0;
-  // Lecture simple, si le personnage manque
-  private sources = new Set<AudioBufferSourceNode>();
-  private fin = 0;
+  private passages: Passage[] = [];
+  private humeur = HUMEURS.neutre;
 
   /** Charge le personnage une fois. Rend la fonction qui le retire. */
   charger(cadre: HTMLElement, surEtat: (texte: string) => void): () => void {
@@ -77,9 +106,16 @@ class Avatar {
     const ouvrir = async () => {
       tete = new TalkingHead(cadre, {
         audioCtx: this.contexte,
-        // Les lèvres viennent de Rhubarb et la voix de Piper
+        // Les lèvres et la voix viennent du backend
         lipsyncModules: [],
         ttsEndpoint: "N/A",
+        // Appelé à chaque image, après la pose et avant le visage
+        update: () => this.animer(),
+        // Fluidité des gestes : autant d'images que l'écran, jusqu'à 60
+        modelFPS: 60,
+        // Claudia regarde l'étudiant la plupart du temps
+        avatarIdleEyeContact: 0.8,
+        avatarIdleHeadMove: 0.3,
         cameraView: "upper",
         cameraRotateEnable: false,
         // Recul suffisant pour voir les mains
@@ -89,12 +125,16 @@ class Avatar {
         lightAmbientIntensity: 0.4,
         lightDirectIntensity: 14,
       });
+      const calme = tete.animMoods.neutral;
+      const anims = calme.anims.map((anim) =>
+        anim.name === "pose" ? POSTURE : anim,
+      );
       for (const [nom, baseline] of Object.entries(VISAGES)) {
-        tete.animMoods[nom] = { ...tete.animMoods.neutral, baseline };
+        tete.animMoods[nom] = { ...calme, anims, baseline };
       }
       await tete.showAvatar({ url: PERSONNAGE, body: "F", avatarMood: "neutral" });
       if (retire) return;
-      tete.animClips.push(...tete.animations.map(preparerGeste));
+      this.gestuelle = new Gestuelle(tete.animations, tete.armature);
       this.tete = tete;
       surEtat("");
     };
@@ -107,6 +147,7 @@ class Avatar {
     return () => {
       retire = true;
       this.tete = null;
+      this.gestuelle = null;
       tete?.dispose();
       cadre.replaceChildren();
     };
@@ -118,12 +159,10 @@ class Avatar {
     void this.contexte.resume();
     this.tour += 1;
     this.muet = true;
-    this.sources.forEach((source) => source.stop());
-    this.sources.clear();
-    this.fin = 0;
-    this.tete?.stopSpeaking();
-    this.tete?.stopAnimation();
-    this.tete?.setMood(HUMEURS.neutre);
+    this.passages.forEach(({ source }) => source.stop());
+    this.passages = [];
+    this.gestuelle?.arreter(this.heure());
+    this.ressentir(HUMEURS.neutre);
   }
 
   /** Accepte le son d'une nouvelle réponse. */
@@ -143,56 +182,81 @@ class Avatar {
         const octets = Uint8Array.from(atob(wav), (c) => c.charCodeAt(0));
         const son = await this.contexte.decodeAudioData(octets.buffer);
         if (tour !== this.tour) return;
-        if (this.tete) this.jouer(this.tete, son, levres, geste, emotion);
-        else this.jouerSansAvatar(son);
+        const source = this.contexte.createBufferSource();
+        source.buffer = son;
+        source.connect(this.contexte.destination);
+        const precedent = this.passages.at(-1)?.fin ?? 0;
+        const debut = Math.max(
+          this.contexte.currentTime + 0.05,
+          precedent + PAUSE_ENTRE_PASSAGES,
+        );
+        source.start(debut);
+        const fin = debut + son.duration;
+        this.passages.push({
+          debut, fin, levres, geste, emotion, source, commence: false,
+        });
       })
       .catch((erreur) => console.error("Passage illisible", erreur));
   }
 
-  private jouer(
-    tete: TalkingHead,
-    son: AudioBuffer,
-    levres: FormeLevres[],
-    geste: PassageParle["geste"],
-    emotion: PassageParle["emotion"],
-  ) {
-    const tour = this.tour;
-    const numero = ++this.dernier;
-    const commencer = () => {
-      if (tour !== this.tour) return;
-      tete.setMood(HUMEURS[emotion]);
-      // Durée minimale : le geste est joué une seule fois
-      void tete.playAnimation(geste, null, 0.1, 0);
-    };
-    const finir = () => {
-      if (tour === this.tour && numero === this.dernier) {
-        tete.setMood(HUMEURS.neutre);
-      }
-    };
-    tete.speakAudio({
-      audio: son,
-      // Sans ces listes vides, TalkingHead ignore les visèmes
-      words: [],
-      wtimes: [],
-      wdurations: [],
-      visemes: levres.map(({ viseme }) => viseme),
-      vtimes: levres.map(({ debut }) => debut),
-      vdurations: levres.map(({ debut, fin }) => fin - debut),
-      // TalkingHead lance ces fonctions à l'instant voulu de la lecture
-      markers: [commencer, finir],
-      mtimes: [0, son.duration * 1000 + RETOUR_AU_CALME_MS],
-    });
+  /**
+   * Horloge unique : l'instant du son que l'étudiant entend maintenant.
+   * Le casque ou les haut-parleurs ajoutent un retard, que le navigateur mesure.
+   */
+  private heure(): number {
+    return this.contexte.currentTime - (this.contexte.outputLatency || 0);
   }
 
-  private jouerSansAvatar(son: AudioBuffer) {
-    const source = this.contexte.createBufferSource();
-    source.buffer = son;
-    source.connect(this.contexte.destination);
-    source.onended = () => this.sources.delete(source);
-    const debut = Math.max(this.contexte.currentTime, this.fin);
-    source.start(debut);
-    this.fin = debut + son.duration;
-    this.sources.add(source);
+  private ressentir(humeur: string) {
+    if (!this.tete || humeur === this.humeur) return;
+    this.humeur = humeur;
+    this.tete.setMood(humeur);
+  }
+
+  /** Accorde le geste, l'émotion et les lèvres au son, à chaque image. */
+  private animer() {
+    if (!this.tete || !this.gestuelle) return;
+    const heure = this.heure();
+    const passage = this.passages.find(
+      ({ debut, fin }) => heure >= debut && heure < fin,
+    );
+    if (passage && !passage.commence) {
+      passage.commence = true;
+      this.gestuelle.commencer(
+        passage.geste,
+        heure,
+        passage.fin - passage.debut,
+      );
+      this.ressentir(HUMEURS[passage.emotion]);
+    }
+    const fin = this.passages.at(-1)?.fin;
+    if (fin && heure > fin + RETOUR_AU_CALME) {
+      this.passages = [];
+      this.ressentir(HUMEURS.neutre);
+    }
+    this.gestuelle.animer(heure);
+    this.bougerLevres(
+      this.tete,
+      passage?.levres ?? [],
+      passage ? (heure - passage.debut) * 1000 + ANTICIPATION_MS : 0,
+    );
+  }
+
+  private bougerLevres(tete: TalkingHead, levres: FormeLevres[], ms: number) {
+    const poids: Record<string, number> = {};
+    // Part de la forme dont le début (ou la fin) est à l'instant « limite »
+    const part = (limite: number) =>
+      adoucir((ms - limite + TRANSITION_MS) / (2 * TRANSITION_MS));
+    for (const { viseme, debut, fin } of levres) {
+      if (ms < debut - TRANSITION_MS || ms > fin + TRANSITION_MS) continue;
+      poids[viseme] = (poids[viseme] ?? 0) + part(debut) - part(fin);
+    }
+    for (const [viseme, force] of Object.entries(FORCES)) {
+      const forme = tete.mtAvatar[`viseme_${viseme}`];
+      // Sans valeur imposée, TalkingHead ramène la bouche au repos
+      forme.realtime = levres.length ? force * (poids[viseme] ?? 0) : null;
+      forme.needsUpdate = true;
+    }
   }
 }
 
