@@ -98,7 +98,7 @@ def faux_groq(monkeypatch):
 def faux_outils(monkeypatch):
     """Remplace la documentation et Docker, déjà testés aux étapes 3 et 4."""
     extraits = [
-        PassageTrouve(titre=f"Page {i}", url=f"u{i}", texte=f"Extrait {i}", similarite=0.8)
+        PassageTrouve(titre=f"Page {i}", url=f"u{i}", texte=f"Extrait {i}", note=0.8)
         for i in (1, 2)
     ]
     executes = []
@@ -109,7 +109,7 @@ def faux_outils(monkeypatch):
 
     classement = Classement(classe="ZeroDivisionError", confiance=0.9)
     monkeypatch.setattr(outils, "classer", lambda code: classement)
-    monkeypatch.setattr(outils, "rechercher", lambda requete: extraits)
+    monkeypatch.setattr(outils, "rechercher", lambda *_: extraits)
     monkeypatch.setattr(outils, "executer_tests", executer)
     monkeypatch.setattr(agent, "executer_tests", executer)
     return executes
@@ -180,7 +180,7 @@ def test_outils_oublies_appeles_par_le_backend(faux_groq, faux_outils):
 @pytest.mark.parametrize("code", ["", CODE])
 def test_documentation_non_consultee_si_inutile(faux_groq, monkeypatch, code):
     recherches = []
-    monkeypatch.setattr(outils, "rechercher", lambda r: recherches.append(r) or [])
+    monkeypatch.setattr(outils, "rechercher", lambda r, *_: recherches.append(r) or [])
     requetes = faux_groq(
         reponse_json(intention="expliquer" if code else "question", sujet_python=True),
         TERMINE,  # le LLM juge la documentation inutile
@@ -211,7 +211,7 @@ def test_bilan_de_tests_invente_retire():
 
 def test_recherches_limitees(faux_groq, monkeypatch):
     recherches = []
-    monkeypatch.setattr(outils, "rechercher", lambda r: recherches.append(r) or [])
+    monkeypatch.setattr(outils, "rechercher", lambda r, *_: recherches.append(r) or [])
     faux_groq(
         reponse_json(intention="question", sujet_python=True),
         appel("rechercher_documentation", requete="linked list"),

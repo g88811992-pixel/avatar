@@ -63,7 +63,7 @@ def test_recherche_du_francais_vers_l_anglais(tmp_path):
     indexer(passages, base)
     trouves = rechercher("Comment lire un fichier ?", nombre=2, dossier=tmp_path)
     assert [p.url for p in trouves] == ["u#fichier", "u#tri"]
-    assert trouves[0].similarite > trouves[1].similarite
+    assert trouves[0].note > trouves[1].note
 
 
 @pytest.mark.skipif(
@@ -73,13 +73,14 @@ def test_recherche_du_francais_vers_l_anglais(tmp_path):
 @pytest.mark.parametrize(
     ("question", "source"),
     [
-        ("Comment trier une liste en ordre décroissant ?", "sort"),
-        ("Pourquoi 0.1 + 0.2 n'est pas égal à 0.3 ?", "floatingpoint"),
-        ("Comment gérer une exception avec try et except ?", "exception"),
-        ("Comment lire un fichier JSON ?", "json"),
+        ("sort list descending order reverse", "sort"),
+        ("floating point arithmetic 0.1 + 0.2 not equal 0.3", "floatingpoint"),
+        ("try except statement handling exceptions", "exception"),
+        ("read JSON file json.load", "json"),
     ],
 )
 def test_base_reelle(question, source):
+    # En anglais, comme les requêtes du LLM : le modèle de reranking ne lit que l'anglais
     passages = rechercher(question)
     assert len(passages) == recherche.NB_PASSAGES
     assert any(source in p.url for p in passages)

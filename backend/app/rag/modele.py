@@ -33,8 +33,10 @@ def encoder_passages(textes: list[str]) -> np.ndarray:
     )
 
 
-def encoder_question(question: str) -> np.ndarray:
-    """Vecteur d'une question. Le préfixe « query: » est exigé par le modèle E5."""
+def encoder_questions(questions: list[str]) -> np.ndarray:
+    """Vecteurs des questions. Le préfixe « query: » est exigé par le modèle E5."""
     return _modele().encode(
-        f"query: {question}", normalize_embeddings=True, show_progress_bar=False
+        [f"query: {question}" for question in questions],
+        normalize_embeddings=True,
+        show_progress_bar=False,
     )

@@ -1,5 +1,7 @@
 # Étape 4 : la recherche dans la documentation Python (RAG)
 
+> La recherche décrite ici a été améliorée depuis : voir [RAG-AVANCE.md](RAG-AVANCE.md). Le découpage et le modèle d'embedding n'ont pas changé.
+
 ## 1. Concept
 
 Un LLM peut se tromper ou inventer. Le RAG lui fournit donc de vrais extraits de la documentation officielle avant qu'il réponde. Cette étape construit la recherche d'extraits. Le LLM s'en servira à l'étape 5, en citant ses sources.
@@ -79,7 +81,7 @@ Depuis le dossier du projet :
 cd backend
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m app.rag.construire
-.\.venv\Scripts\python.exe -m app.rag.recherche "Comment trier une liste en ordre décroissant ?"
+.\.venv\Scripts\python.exe -m app.rag.recherche "sort list descending order"
 ```
 
 La construction se fait une seule fois. Elle télécharge la documentation (52 Mo) et le modèle (environ 500 Mo), puis calcule les vecteurs : environ 7 minutes sur ma machine à 4 cœurs, peut-être davantage sur la vôtre. Ensuite, la recherche fonctionne sans Internet.

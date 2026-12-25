@@ -1,4 +1,4 @@
-"""Construit la base documentaire : collecte, découpage, embeddings, ChromaDB.
+"""Construit la base documentaire : collecte, découpage, embeddings, index des mots.
 
 À lancer une fois, depuis le dossier backend :
     python -m app.rag.construire
@@ -11,9 +11,11 @@ from zipfile import ZipFile
 
 import chromadb
 from chromadb.api import ClientAPI
+from chromadb.api.models.Collection import Collection
 
 from app.rag import DOSSIER_DONNEES
 from app.rag.decoupage import Passage, decouper_documentation
+from app.rag.lexical import NOM_FICHIER, construire_index, situer
 from app.rag.modele import NOM_MODELE, REVISION, encoder_passages
 
 URL_ARCHIVE = "https://docs.python.org/3.12/archives/python-3.12-docs-html.zip"
@@ -44,6 +46,12 @@ def telecharger(dossier: Path) -> Path:
     return archive
 
 
+def _infos(titre: str, url: str) -> dict[str, str]:
+    """Informations gardées avec un passage. Partie et module servent aux filtres."""
+    partie, module = situer(url)
+    return {"titre": titre, "url": url, "partie": partie, "module": module}
+
+
 def indexer(passages: list[Passage], base: ClientAPI) -> None:
     """Calcule les vecteurs et remplace l'ancienne collection."""
     provisoire = f"{NOM_COLLECTION}_en_cours"
@@ -64,13 +72,38 @@ def indexer(passages: list[Passage], base: ClientAPI) -> None:
             ids=[str(debut + i) for i in range(len(lot))],
             embeddings=vecteurs[debut : debut + TAILLE_LOT],
             documents=[p.texte for p in lot],
-            metadatas=[{"titre": p.titre, "url": p.url} for p in lot],
+            metadatas=[_infos(p.titre, p.url) for p in lot],
         )
 
     # L'ancienne base n'est supprimée que lorsque la nouvelle est complète
     if NOM_COLLECTION in existantes:
         base.delete_collection(NOM_COLLECTION)
     collection.modify(name=NOM_COLLECTION)
+
+
+def completer(collection: Collection, dossier: Path) -> None:
+    """Prépare l'index des mots et les filtres à partir des passages déjà en base.
+
+    Une base faite avant la recherche hybride est ainsi mise à jour en quelques
+    secondes, sans recalculer les vecteurs.
+    """
+    contenu = collection.get(include=["documents", "metadatas"])
+    ids, textes, infos = contenu["ids"], contenu["documents"], contenu["metadatas"]
+    if any("partie" not in i for i in infos):
+        for debut in range(0, len(ids), TAILLE_LOT):
+            fin = debut + TAILLE_LOT
+            collection.update(
+                ids=ids[debut:fin],
+                metadatas=[_infos(i["titre"], i["url"]) for i in infos[debut:fin]],
+            )
+    # Écrit en dernier : sa présence prouve que tout est prêt
+    construire_index(
+        (
+            (identifiant, i["titre"], texte, i["url"])
+            for identifiant, i, texte in zip(ids, infos, textes, strict=True)
+        ),
+        dossier,
+    )
 
 
 def main() -> None:
@@ -81,7 +114,11 @@ def main() -> None:
         passages = decouper_documentation(contenu)
     print(f"    {len(passages)} passages")
     print("3/3 Calcul des vecteurs (plusieurs minutes)...")
-    indexer(passages, ouvrir_base(DOSSIER_DONNEES))
+    # L'index des mots suit la base : l'ancien ne correspond plus aux passages
+    (DOSSIER_DONNEES / NOM_FICHIER).unlink(missing_ok=True)
+    base = ouvrir_base(DOSSIER_DONNEES)
+    indexer(passages, base)
+    completer(base.get_collection(NOM_COLLECTION, embedding_function=None), DOSSIER_DONNEES)
     print("Base documentaire prête.")
 
 
