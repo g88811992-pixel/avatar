@@ -21,6 +21,7 @@ declare module "@met4citizen/talkinghead" {
       url: string;
       body: "F" | "M";
       avatarMood: string;
+      baseline: Record<string, number>;
     }): Promise<void>;
     setMood(humeur: string): void;
     dispose(): void;

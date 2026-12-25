@@ -1,9 +1,11 @@
-"""Donne à Claudia 6 gestes enregistrés sur de vraies personnes.
+"""Donne au professeur 6 gestes enregistrés sur de vraies personnes.
 
 Les mouvements viennent de Microsoft Rocketbox (licence MIT) :
 https://github.com/microsoft/Microsoft-Rocketbox
 Les deux squelettes sont différents. On ne copie donc pas les rotations : on lit
-où pointent les bras, la main et la paume, puis on donne ces directions à Claudia.
+où pointent les bras, la main et la paume, puis on donne ces directions au professeur.
+Le bassin, les jambes, le buste et les épaules bougent eux aussi : sans eux, les
+bras semblent accrochés à une statue.
 """
 
 from pathlib import Path
@@ -17,7 +19,7 @@ IMAGES_PAR_SECONDE = 30
 GESTES = {
     "repos": ("f_idle_neutral_01", 1, 467),
     "expliquer": ("f_gestic_talk_relaxed_01", 16, 480),
-    # La main droite montre le côté : dans la page, le code est à droite de Claudia
+    # La main droite montre le côté : dans la page, le code est à droite du professeur
     "montrer": ("f_gestic_talk_right_01", 440, 690),
     "reflechir": ("f_gestic_thoughtful_01", 16, 250),
     # Quatre secondes d'applaudissements et six de rire suffisent
@@ -25,20 +27,34 @@ GESTES = {
     "rire": ("f_gestic_laugh_low", 1, 180),
 }
 
-# Os de Claudia, puis os de Rocketbox, pour le buste et la tête
-TRONC = {
+# Part gardée des mouvements de la tête. L'actrice regarde longtemps ailleurs :
+# le professeur, lui, doit surtout regarder l'étudiant
+TETE = {"expliquer": 0.6, "montrer": 0.25, "reflechir": 0.8, "feliciter": 0.6}
+
+# Os du professeur, puis os de Rocketbox. Ils reproduisent le même écart que
+# l'actrice par rapport à sa pose neutre
+CORPS = {
+    "Hips": "Pelvis",
     "Spine": "Spine",
     "Spine1": "Spine1",
     "Spine2": "Spine2",
     "Neck": "Neck",
     "Head": "Head",
 }
+for _cote, _c in (("Left", "L"), ("Right", "R")):
+    CORPS |= {
+        f"{_cote}Shoulder": f"{_c} Clavicle",
+        f"{_cote}UpLeg": f"{_c} Thigh",
+        f"{_cote}Leg": f"{_c} Calf",
+        f"{_cote}Foot": f"{_c} Foot",
+        f"{_cote}ToeBase": f"{_c} Toe0",
+    }
 # Distance entre le poignet et la tête, en mètres : en dessous de la première, la
 # main garde sa place par rapport au visage ; au-delà de la seconde, elle est libre
 PRES_DU_VISAGE = (0.25, 0.45)
 
-# Menton de Claudia par rapport à la base de sa tête, en mètres
-MENTON = Vector((0, -0.115, -0.035))
+# Menton du professeur par rapport à la base de sa tête, en mètres
+MENTON = Vector((0, -0.108, -0.06))
 
 DOIGTS = {"Thumb": 0, "Index": 1, "Middle": 2, "Ring": 3, "Pinky": 4}
 
@@ -51,7 +67,7 @@ def _repere(y: Vector, z: Vector) -> Matrix:
 
 
 class Mouvement:
-    """Un fichier Rocketbox, lu image par image, dans le repère de son bassin."""
+    """Un fichier Rocketbox, lu image par image, l'actrice de face au départ."""
 
     def __init__(self, fichier: Path):
         avant = set(bpy.data.objects)
@@ -60,23 +76,28 @@ class Mouvement:
         self.armature = next(o for o in self.objets if o.type == "ARMATURE")
         self.action = self.armature.animation_data.action
         self.derniere = int(self.action.frame_range[1])
+        self.face = Matrix.Identity(4)
+        self.face = self._de_face(self.lire(1))
         self.reference = self.lire(1)
         self.charnieres = {c: self._charniere(c) for c in "LR"}
 
     def lire(self, image: int) -> dict[str, Matrix]:
-        """Position et axes de chaque os, face à la caméra."""
+        """Position et axes de chaque os."""
         bpy.context.scene.frame_set(image)
         monde = self.armature.matrix_world
-        os = {
-            o.name.removeprefix("Bip01 "): (monde @ o.matrix).normalized()
+        return {
+            o.name.removeprefix("Bip01 "): self.face @ (monde @ o.matrix).normalized()
             for o in self.armature.pose.bones
         }
+
+    @staticmethod
+    def _de_face(os: dict[str, Matrix]) -> Matrix:
+        """Rotation qui place l'actrice face à la caméra."""
         gauche = os["L Thigh"].translation - os["R Thigh"].translation
         gauche.z = 0
         haut = Vector((0, 0, 1))
         gauche.normalize()
-        face = Matrix((gauche, haut.cross(gauche), haut)).to_4x4()
-        return {nom: face @ axes for nom, axes in os.items()}
+        return Matrix((gauche, haut.cross(gauche), haut)).to_4x4()
 
     def _charniere(self, cote: str) -> Vector:
         """Axe du coude, fixe dans le bras.
@@ -110,6 +131,13 @@ def segments(os: dict[str, Matrix], cote: str) -> tuple[Vector, Vector, Vector]:
     )
 
 
+def repere_main(os: dict[str, Matrix], cote: str) -> Matrix:
+    """Axes de la main : Y vers les doigts, Z vers la paume."""
+    main = segments(os, cote)[2]
+    largeur = os[f"{cote} Finger1"].translation - os[f"{cote} Finger4"].translation
+    return _repere(main, main.cross(largeur) * (1 if cote == "L" else -1))
+
+
 def plis(points: list[Vector], largeur: Vector) -> list[float]:
     """Angle de chaque articulation d'un doigt, sans l'écart entre les doigts."""
     axe = largeur.normalized()
@@ -134,7 +162,7 @@ def plier(
 
 
 class Acteur:
-    """Claudia : traduit une image de Rocketbox en rotations de ses propres os."""
+    """Le professeur : traduit une image de Rocketbox en poses de ses propres os."""
 
     def __init__(self, armature):
         self.repos = {
@@ -143,6 +171,19 @@ class Acteur:
         self.places = places = {
             os.name: os.head_local.copy() for os in armature.data.bones
         }
+        self.recul = Vector()
+        # Le bout des doigts n'a pas d'os : on prolonge la dernière phalange
+        for cote in ("Left", "Right"):
+            for doigt in DOIGTS:
+                a, b = (places[f"{cote}Hand{doigt}{n}"] for n in (2, 3))
+                places[f"{cote}Hand{doigt}4"] = b + (b - a) * 0.9
+        # Repère de chaque main, pour comparer ses pouces à ceux de l'actrice
+        self.repere_repos = {}
+        for cote, sens in (("Left", 1), ("Right", -1)):
+            main = f"{cote}Hand"
+            vers = places[f"{main}Middle1"] - places[main]
+            largeur = places[f"{main}Index1"] - places[f"{main}Pinky1"]
+            self.repere_repos[cote] = _repere(vers, vers.cross(largeur) * sens)
         # Pli naturel de ses doigts, déjà présent dans sa pose de repos
         self.plis = {}
         for cote in ("Left", "Right"):
@@ -161,18 +202,15 @@ class Acteur:
     def _place(self, nom: str, axes: dict[str, Matrix]) -> Vector:
         """Position d'une articulation, une fois ses parents tournés."""
         parent = self.parents[nom]
-        if parent not in axes:
-            return self.places[nom]
+        if parent is None:
+            return self.places[nom] + self.recul
         ecart = axes[parent] @ self.repos[parent].inverted()
         return self._place(parent, axes) + ecart @ (
             self.places[nom] - self.places[parent]
         )
 
     def _pres_du_visage(self, os, cote: str, haut, avant, axes):
-        """Claudia a le cou plus long et la main plus courte que l'actrice.
-
-        Sans correction, ses doigts n'atteindraient pas son menton.
-        """
+        """Recale la main sur le menton : les deux corps n'ont pas la même taille."""
         nom = "Left" if cote == "L" else "Right"
         main = os[f"{cote} Hand"].translation
         distance = (main - os["Head"].translation).length
@@ -199,20 +237,16 @@ class Acteur:
     def _bras(self, mouvement, os, cote: str, axes: dict[str, Matrix]) -> None:
         nom = "Left" if cote == "L" else "Right"
         sens = 1 if cote == "L" else -1
-        haut, avant, main = segments(os, cote)
+        haut, avant, _ = segments(os, cote)
         haut, avant = self._pres_du_visage(os, cote, haut, avant, axes)
         # Le coude plie autour de Z, dans un sens opposé à gauche et à droite
         bras = os[f"{cote} UpperArm"].to_3x3()
         charniere = bras @ mouvement.charnieres[cote] * sens
-        largeur = (
-            os[f"{cote} Finger1"].translation - os[f"{cote} Finger4"].translation
-        )
-        paume = main.cross(largeur) * sens
         axes[f"{nom}Arm"] = _repere(haut, charniere)
-        axes[f"{nom}Hand"] = _repere(main, paume)
+        axes[f"{nom}Hand"] = repere_main(os, cote)
         # L'avant-bras prend la moitié de la rotation du poignet
         coude = _repere(avant, charniere)
-        poignet = _repere(avant, paume)
+        poignet = _repere(avant, axes[f"{nom}Hand"].col[2])
         moitie = coude.to_quaternion().slerp(poignet.to_quaternion(), 0.5)
         axes[f"{nom}ForeArm"] = moitie.to_matrix()
 
@@ -228,37 +262,65 @@ class Acteur:
                 for suite in ("Hand", f"Finger{n}", f"Finger{n}1", f"Finger{n}2",
                               f"Finger{n}Nub")
             ]
+            if doigt == "Thumb":  # Voir _pouce : son axe est différent
+                continue
             for i, angle in enumerate(plis(points, largeur), start=1):
                 articulation = f"{nom}Hand{doigt}{i}"
-                # Le pouce garde sa place naturelle : son axe est différent
-                ecart = 0 if doigt == "Thumb" else angle - self.plis[articulation]
+                ecart = angle - self.plis[articulation]
                 resultat[articulation] = Quaternion((1, 0, 0), ecart)
         return resultat
 
-    def rotations(self, mouvement: Mouvement, image: int) -> dict[str, Quaternion]:
-        """Rotation locale de chaque os de Claudia pour cette image."""
+    def _pouce(self, mouvement, os, cote: str, axes: dict[str, Matrix]) -> None:
+        """Même écart que le pouce de l'actrice, vu depuis la main."""
+        nom = "Left" if cote == "L" else "Right"
+        main, neutre = os[f"{cote} Hand"], mouvement.reference[f"{cote} Hand"]
+        repos_main = self.repos[f"{nom}Hand"]
+        # Repères des deux mains : ils décrivent la même main, avec d'autres axes
+        passage = repere_main(mouvement.reference, cote).inverted() @ neutre.to_3x3()
+        for i, suite in enumerate(("", "1", "2"), start=1):
+            os_pouce = f"{cote} Finger0{suite}"
+            avant = neutre.to_3x3().inverted() @ mouvement.reference[os_pouce].to_3x3()
+            apres = main.to_3x3().inverted() @ os[os_pouce].to_3x3()
+            ecart = passage @ apres @ avant.inverted() @ passage.inverted()
+            pouce = f"{nom}HandThumb{i}"
+            local = self.repere_repos[nom].inverted() @ self.repos[pouce]
+            place = axes[f"{nom}Hand"] @ repos_main.inverted() @ self.repere_repos[nom]
+            axes[pouce] = place @ ecart @ local
+
+    def pose(
+        self, mouvement: Mouvement, image: int, tete: float
+    ) -> tuple[Vector, dict[str, Quaternion]]:
+        """Déplacement du bassin et rotation locale de chaque os pour cette image."""
         os = mouvement.lire(image)
+        neutre = mouvement.reference
+        self.recul = os["Pelvis"].translation - neutre["Pelvis"].translation
         axes: dict[str, Matrix] = {}
-        # Buste et tête : même écart que Rocketbox par rapport à sa pose neutre
-        for nom, source in TRONC.items():
-            neutre = mouvement.reference[source].to_3x3()
-            ecart = os[source].to_3x3() @ neutre.inverted()
+        for nom, source in CORPS.items():
+            ecart = os[source].to_3x3() @ neutre[source].to_3x3().inverted()
+            if nom in ("Neck", "Head"):
+                buste = axes["Spine2"] @ self.repos["Spine2"].inverted()
+                ecart = (
+                    buste.to_quaternion().slerp(ecart.to_quaternion(), tete).to_matrix()
+                )
             axes[nom] = ecart @ self.repos[nom]
-        tronc = axes["Spine2"] @ self.repos["Spine2"].inverted()
         doigts: dict[str, Quaternion] = {}
-        for cote, nom in (("L", "LeftShoulder"), ("R", "RightShoulder")):
-            axes[nom] = tronc @ self.repos[nom]
+        for cote in "LR":
             self._bras(mouvement, os, cote, axes)
+            self._pouce(mouvement, os, cote, axes)
             doigts |= self._doigts(os, cote)
 
         resultat = {}
         for nom, axe in axes.items():
             parent = self.parents[nom]
-            axe_parent = axes.get(parent, self.repos[parent])
+            if parent is None:
+                resultat[nom] = (self.repos[nom].inverted() @ axe).to_quaternion()
+                continue
+            axe_parent = axes[parent]
             repos_local = self.repos[parent].inverted() @ self.repos[nom]
             local = repos_local.inverted() @ axe_parent.inverted() @ axe
             resultat[nom] = local.to_quaternion()
-        return resultat | doigts
+        recul = self.repos["Hips"].inverted() @ self.recul
+        return recul, resultat | doigts
 
 
 def creer_tout(armature, dossier: Path) -> None:
@@ -271,13 +333,15 @@ def creer_tout(armature, dossier: Path) -> None:
         mouvement = Mouvement(dossier / f"{fichier}.max.fbx")
         bpy.context.scene.render.fps = IMAGES_PAR_SECONDE
         poses = [
-            acteur.rotations(mouvement, image)
+            acteur.pose(mouvement, image, TETE.get(nom, 1))
             for image in range(premiere, derniere + 1)
         ]
         mouvement.effacer()
         armature.animation_data.action = bpy.data.actions.new(nom)
         precedent: dict[str, Quaternion] = {}
-        for image, pose in enumerate(poses):
+        for image, (recul, pose) in enumerate(poses):
+            armature.pose.bones["Hips"].location = recul
+            armature.pose.bones["Hips"].keyframe_insert("location", frame=image)
             for os, rotation in pose.items():
                 # q et -q sont la même rotation : on garde le chemin le plus court
                 if os in precedent and precedent[os].dot(rotation) < 0:

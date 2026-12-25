@@ -86,7 +86,7 @@ async def main() -> None:
         point("12", "Voix", all(s["wav"] for s in sons), f"{len(sons)} passages lus")
         point("13", "Lèvres", all(s["levres"] for s in sons),
               f"{sum(len(s['levres']) for s in sons)} formes de bouche")
-        print("[À VOIR]  14. Claudia parle et bouge : dans la page, http://localhost:5173\n")
+        print("[À VOIR]  14. Le professeur parle et bouge : dans la page, http://localhost:5173\n")
         for passage in passages:
             print(f"    « {passage['dit']} »")
 
