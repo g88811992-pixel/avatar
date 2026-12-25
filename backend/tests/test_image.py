@@ -1,6 +1,7 @@
 """Import d'une image : lecture du code, sans appeler le vrai Groq."""
 
 import base64
+import json
 from pathlib import Path
 
 import httpx
@@ -9,7 +10,7 @@ from fastapi.testclient import TestClient
 from test_etape5 import faux_groq  # noqa: F401
 
 from app.image import TAILLE_MAX_IMAGE, Ligne, lire_positions, reconstruire
-from app.llm import MODELE_VISION, charger_prompt
+from app.llm import MODELE_VISION
 from app.main import app
 
 client = TestClient(app)
@@ -18,11 +19,19 @@ EXEMPLES = Path(__file__).parent.parent / "exemples"
 JPEG = (EXEMPLES / "image_manuscrite.jpg").read_bytes()
 # Deux erreurs volontaires : deux-points oubliés et nom mal écrit
 CODE = "def aire(largeur, hauteur)\n    return largeur * hauter\n"
-LU = "100 100|def aire(largeur, hauteur)\n160 160|return largeur * hauter"
 
 
 def dit(texte: str) -> dict:
     return {"role": "assistant", "content": texte}
+
+
+def lu(*lignes: tuple[tuple[int, int], str]) -> str:
+    """Une réponse du modèle : un tableau JSON dans un bloc de code."""
+    boites = [
+        {"bbox_2d": [x, y, x + 200, y + 40], "text_content": texte}
+        for (x, y), texte in lignes
+    ]
+    return f"```json\n{json.dumps(boites)}\n```"
 
 
 def envoyer(image: bytes = JPEG, type_mime: str = "image/jpeg") -> httpx.Response:
@@ -30,7 +39,8 @@ def envoyer(image: bytes = JPEG, type_mime: str = "image/jpeg") -> httpx.Respons
 
 
 def test_code_rendu_avec_ses_erreurs(faux_groq):  # noqa: F811
-    requetes = faux_groq(dit(f"```\n{LU}\n```"))
+    lignes = CODE.splitlines()
+    requetes = faux_groq(dit(lu(((100, 100), lignes[0]), ((160, 160), lignes[1]))))
     reponse = envoyer()
     assert reponse.status_code == 200
     assert reponse.json() == {"code": CODE}
@@ -43,18 +53,12 @@ def test_code_rendu_avec_ses_erreurs(faux_groq):  # noqa: F811
     assert base64.b64decode(donnees) == JPEG
 
 
-# Réponses réelles du modèle (25/12/2026) pour quatre photos de 1100 x 900 pixels et la
-# capture d'écran. Les photos sont penchées et contiennent des lignes mal placées
+# Pour chaque image : sa taille, le code à retrouver et le coin de chaque ligne, tel que
+# le vrai modèle l'a mesuré le 25/12/2026. Les photos sont penchées et contiennent des
+# lignes mal placées
 LUES = {
     "retour_dans_la_boucle": (
         (1100, 900),
-        """188 138|def compter_pairs(nombres):
-245 198|compteur = 0
-245 248|for n in nombres:
-305 308|if n % 2 = 0:
-375 358|compteur += 1
-315 418|return compteur
-195 528|print(compter_pairs([1, 2, 4]))""",
         """def compter_pairs(nombres):
     compteur = 0
     for n in nombres:
@@ -64,17 +68,18 @@ LUES = {
 
 print(compter_pairs([1, 2, 4]))
 """,
+        [
+            (168, 112),
+            (228, 183),
+            (228, 238),
+            (288, 294),
+            (362, 349),
+            (300, 405),
+            (178, 503),
+        ],
     ),
     "corps_non_indente": (
         (1100, 900),
-        """188 128|notes = [12, 8, 15]
-188 178|total = 0
-188 238|for note in notes:
-188 295|total = total + note
-245 355|if note > 10:
-300 410|print("reussi")
-188 465|moyenne = total / len(notes)
-188 520|print(moyenne)""",
         """notes = [12, 8, 15]
 total = 0
 for note in notes:
@@ -84,16 +89,19 @@ total = total + note
 moyenne = total / len(notes)
 print(moyenne)
 """,
+        [
+            (183, 107),
+            (185, 163),
+            (183, 217),
+            (183, 269),
+            (227, 328),
+            (281, 378),
+            (178, 438),
+            (173, 493),
+        ],
     ),
     "code_juste": (
         (1100, 900),
-        """162 138|def maximum(liste):
-222 203|m = liste[0]
-228 252|for x in liste:
-272 305|if x > m:
-338 362|m = x
-228 425|return m
-185 538|print(maximum([3, 9, 4]))""",
         """def maximum(liste):
     m = liste[0]
     for x in liste:
@@ -103,16 +111,18 @@ print(moyenne)
 
 print(maximum([3, 9, 4]))
 """,
+        [
+            (168, 118),
+            (232, 181),
+            (234, 234),
+            (281, 287),
+            (333, 344),
+            (234, 408),
+            (192, 503),
+        ],
     ),
     "sinon_decale": (
         (1100, 900),
-        """190 130|def signe(n):
-250 185|if n > 0:
-310 245|print("positif")
-310 305|else:
-310 360|print("negatif")
-300 415|return n
-185 525|signe(5)""",
         """def signe(n):
     if n > 0:
         print("positif")
@@ -122,16 +132,18 @@ print(maximum([3, 9, 4]))
 
 signe(5)
 """,
+        [
+            (183, 107),
+            (243, 170),
+            (295, 227),
+            (295, 285),
+            (293, 336),
+            (286, 393),
+            (176, 505),
+        ],
     ),
     "capture": (
         (760, 330),
-        """125 88|def moyenne(notes)
-181 118|total = 0
-181 148|for note in notes:
-237 178|total += note
-181 208|return totl / len(notes)
-|
-125 268|print(moyenne([12, 15, 9]))""",
         """def moyenne(notes)
     total = 0
     for note in notes:
@@ -140,12 +152,56 @@ signe(5)
 
 print(moyenne([12, 15, 9]))
 """,
+        [
+            (120, 73),
+            (212, 102),
+            (212, 130),
+            (303, 159),
+            (212, 187),
+            (120, 244),
+        ],
+    ),
+    "classe_longue": (
+        (1100, 900),
+        """class Compte:
+    def __init__(self, titulaire):
+        self.titulaire = titulaire
+        self.solde = 0
+
+    def deposer(self, montant):
+        if montant <= 0:
+            raise ValueError("montant")
+            self.solde += montant
+
+    def retirer(self, montant):
+        if montant > self.solde:
+            return False
+    self.solde -= montant
+        return True
+""",
+        [
+            (163, 95),
+            (212, 125),
+            (258, 166),
+            (258, 212),
+            (217, 295),
+            (265, 339),
+            (305, 366),
+            (307, 419),
+            (229, 502),
+            (270, 543),
+            (314, 583),
+            (231, 623),
+            (281, 668),
+        ],
     ),
 }
 
 
-@pytest.mark.parametrize(("taille", "reponse", "code"), LUES.values(), ids=LUES)
-def test_indentation_visible_gardee(taille, reponse, code):
+@pytest.mark.parametrize(("taille", "code", "coins"), LUES.values(), ids=LUES)
+def test_indentation_visible_gardee(taille, code, coins):
+    textes = [ligne.strip() for ligne in code.splitlines() if ligne]
+    reponse = lu(*zip(coins, textes, strict=True))
     assert reconstruire(lire_positions(reponse, *taille)) == code
 
 
@@ -193,7 +249,7 @@ def test_images_refusees_sans_appeler_groq(image, type_mime, statut, extrait):
 
 
 def test_image_sans_code(faux_groq):  # noqa: F811
-    faux_groq(dit("AUCUN_CODE"))
+    faux_groq(dit("```json\n[]\n```"))
     reponse = envoyer()
     assert reponse.status_code == 422
     assert "pas de code" in reponse.json()["detail"]
@@ -224,9 +280,3 @@ def test_erreurs_de_groq_expliquees(faux_groq, statut, extrait):  # noqa: F811
     reponse = envoyer()
     assert reponse.status_code == 503
     assert extrait in reponse.json()["detail"]
-
-
-def test_prompt_interdit_de_corriger():
-    prompt = charger_prompt("6_lire_image")
-    assert prompt.startswith("# Règle de sécurité")
-    assert "Ne corrige rien" in prompt

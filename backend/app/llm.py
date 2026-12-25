@@ -24,7 +24,7 @@ MODELE_RAPIDE = "openai/gpt-oss-20b"
 MODELE_PRINCIPAL = "openai/gpt-oss-120b"
 # Les deux modèles précédents ne lisent que du texte. Celui-ci voit aussi les images
 MODELE_VISION = "qwen/qwen3.8-27b"
-# Environ 250 lignes de code. La limite gratuite est de 8 000 jetons par minute,
+# Environ 90 lignes de code. La limite gratuite est de 8 000 jetons par minute,
 # image comprise (2 048 jetons)
 JETONS_MAX_IMAGE = 4_000
 
@@ -129,14 +129,17 @@ def demander_outil(messages: list, outils: list[dict]) -> ChatCompletionMessage 
     return None
 
 
-def lire_image(prompt: str, image: bytes, type_mime: str) -> str:
+def lire_image(image: bytes, type_mime: str) -> str:
     """Envoie une image au modèle de vision et rend le texte de sa réponse."""
+    # Sans la règle de sécurité commune : elle parle de blocs absents ici, et ce prompt
+    # contient sa propre règle. Il n'a pas d'exemple chiffré : le modèle le recopiait
+    prompt = Path(DOSSIER_PROMPTS, "6_lire_image.md").read_text(encoding="utf-8")
     adresse = f"data:{type_mime};base64,{base64.b64encode(image).decode('ascii')}"
     try:
         choix = _appeler(
             model=MODELE_VISION,
             messages=[
-                {"role": "system", "content": charger_prompt(prompt)},
+                {"role": "system", "content": prompt},
                 {
                     "role": "user",
                     "content": [
