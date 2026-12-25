@@ -93,15 +93,17 @@ def _parcours(
     reponse = _rediger(enquete, intention)
 
     tests_apres = None
-    if reponse.code:
+    if reponse.code and (intention == "question" or enquete.tests):
+        # L'avatar parle pendant que les tests tournent : ils peuvent être longs
+        yield _assembler(enquete, reponse)
         if intention == "question":
             yield MessageEtape(texte="Je vérifie mon exemple avec des tests…")
             tests_apres = _tester_exemple(enquete, reponse.code)
-        elif enquete.tests:
+        else:
             yield MessageEtape(texte="Je teste le code corrigé…")
             tests_apres = executer_tests(reponse.code, enquete.tests)
 
-    yield _assembler(enquete, reponse, tests_apres)
+    yield _conclure(enquete, _assembler(enquete, reponse), tests_apres)
 
 
 def _bloc_historique(historique: str) -> str:
@@ -214,10 +216,8 @@ def _tester_exemple(enquete: Enquete, code: str) -> ResultatTests | None:
     return executer_tests(code, tests)
 
 
-def _assembler(
-    enquete: Enquete, reponse: ReponseLLM, tests_apres: ResultatTests | None
-) -> MessageReponse:
-    """Vérifie ce que dit le LLM et ajoute les résultats réels des tests."""
+def _assembler(enquete: Enquete, reponse: ReponseLLM) -> MessageReponse:
+    """Vérifie ce que dit le LLM. Les tests du code proposé manquent encore."""
     nb_lignes = len(enquete.code.splitlines())
     passages = [
         passage.model_copy(
@@ -236,8 +236,6 @@ def _assembler(
     ]
     if not passages:
         raise ErreurLLM("Le modèle a donné une réponse vide. Reposez votre question.")
-    if annonce := annoncer_tests(enquete.resultats, tests_apres, bool(reponse.code)):
-        passages.append(annonce)
 
     # Plusieurs extraits peuvent venir de la même page : une seule source suffit
     sources = {
@@ -249,8 +247,22 @@ def _assembler(
         passages=passages,
         code=reponse.code or None,
         sources=list(sources.values()),
+        definitive=False,
         tests_avant=enquete.resultats,
-        tests_apres=tests_apres,
+    )
+
+
+def _conclure(
+    enquete: Enquete, reponse: MessageReponse, tests_apres: ResultatTests | None
+) -> MessageReponse:
+    """Ajoute les résultats réels des tests, et la phrase qui les annonce."""
+    annonce = annoncer_tests(enquete.resultats, tests_apres, bool(reponse.code))
+    return reponse.model_copy(
+        update={
+            "passages": reponse.passages + ([annonce] if annonce else []),
+            "tests_apres": tests_apres,
+            "definitive": True,
+        }
     )
 
 

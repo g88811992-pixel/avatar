@@ -33,6 +33,14 @@ class MessageQuestion(BaseModel):
     code: Annotated[str, StringConstraints(max_length=TAILLE_MAX_CODE)] = ""
 
 
+class MessageFinMicro(BaseModel):
+    """L'étudiant a coupé le micro : ce qu'il vient de dire est terminé."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["fin_micro"]
+
+
 class MessageAccuse(BaseModel):
     """Accusé de réception : prouve que le serveur a bien lu la demande."""
 
@@ -56,13 +64,16 @@ class Source(BaseModel):
 
 
 class MessageReponse(BaseModel):
-    """Réponse complète, jouée par l'avatar et affichée dans la page."""
+    """Réponse, jouée par l'avatar."""
 
     type: Literal["reponse"] = "reponse"
     passages: list[PassageParle]
     # Programme corrigé, ou exemple pour une question sans code
     code: str | None = None
     sources: list[Source] = []
+    # Faux : l'avatar commence à parler, mais les tests du code proposé tournent encore.
+    # Une seconde réponse, complète, reprend les mêmes passages et en ajoute à la fin.
+    definitive: bool = True
     # Résultats réels de pytest, remplis par le backend et jamais par le LLM
     tests_avant: ResultatTests | None = None
     tests_apres: ResultatTests | None = None
@@ -84,15 +95,23 @@ class FormeLevres(BaseModel):
 
 
 class MessageAudio(BaseModel):
-    """Un passage de la réponse, lu à voix haute."""
+    """Une phrase de la réponse, lue à voix haute."""
 
     type: Literal["audio"] = "audio"
     # Numéro du passage dans MessageReponse.passages, à partir de 0
     passage: int
+    # Vrai : d'autres phrases du même passage suivent, avec le même geste
+    suite: bool = False
     # Fichier WAV codé en base64, car le JSON ne transporte que du texte
     wav: str
     # Vide en cas d'échec : la voix est jouée sans mouvement des lèvres
     levres: list[FormeLevres] = []
+
+
+class MessageFini(BaseModel):
+    """Plus rien n'arrivera pour cette question : le micro peut écouter de nouveau."""
+
+    type: Literal["fini"] = "fini"
 
 
 class MessageErreur(BaseModel):
@@ -109,4 +128,5 @@ MessageServeur = (
     | MessageTranscription
     | MessageAudio
     | MessageErreur
+    | MessageFini
 )

@@ -27,6 +27,11 @@ export function App() {
   // Le son arrive après la réponse : il y retrouve son geste et son émotion
   const passages = useRef<PassageParle[]>([]);
   const { avatar, cadre, chargement } = useAvatar();
+  // Vrai de l'envoi d'une question jusqu'au dernier message du serveur
+  const occupe = useRef(false);
+  // Question comprise au micro : l'étudiant voit si un mot a été mal entendu
+  const [entendu, setEntendu] = useState("");
+  const [ecoute, setEcoute] = useState(false);
 
   const recevoir = (message: MessageServeur) => {
     if (message.type === "accuse") {
@@ -36,13 +41,14 @@ export function App() {
     } else if (message.type === "audio") {
       avatar.dire(message, passages.current[message.passage]);
     } else if (message.type === "transcription") {
-      // L'étudiant relit le texte avant de l'envoyer
+      // La question part aussitôt, sans passer par le champ de saisie
+      if (!occupe.current && poser(message.texte)) setEntendu(message.texte);
+    } else if (message.type === "fini") {
+      occupe.current = false;
       setEtape("");
-      setQuestion(message.texte);
     } else if (message.type === "etape") {
       setEtape(message.texte);
     } else {
-      setEtape("");
       if (message.type === "erreur") setErreur(message.message);
       else {
         passages.current = message.passages;
@@ -53,34 +59,53 @@ export function App() {
   const { connecte, envoyer } = useServeur(recevoir);
 
   const micro = useMicro(
-    (enregistrement) => {
-      if (envoyer(enregistrement)) setEtape("Je transcris votre question…");
-      else setErreur("Le serveur est injoignable.");
+    (bloc) => {
+      // Pendant la réponse, le micro n'écoute pas : il entendrait l'avatar
+      const libre = !occupe.current && !avatar.parle();
+      setEcoute(libre);
+      if (libre) envoyer(bloc);
     },
     setErreur,
   );
 
   useEffect(() => {
     // Connexion coupée : la réponse attendue n'arrivera plus
-    if (!connecte) setEtape("");
+    if (connecte) return;
+    occupe.current = false;
+    setEtape("");
   }, [connecte]);
 
   const basculerMicro = () => {
-    // L'avatar se tait, sinon le micro l'entendrait
-    avatar.couper();
     setErreur("");
-    micro.basculer();
+    if (micro.actif) {
+      micro.fermer();
+      // Dans une pièce bruyante, ce clic remplace le silence de fin de phrase
+      if (!occupe.current) envoyer({ type: "fin_micro" });
+      return;
+    }
+    // Réponse terminée mais encore lue : l'étudiant interrompt l'avatar
+    if (occupe.current) avatar.reveiller();
+    else avatar.couper();
+    void micro.ouvrir();
   };
 
-  const soumettre = (evenement: FormEvent) => {
-    evenement.preventDefault();
+  /** Envoie une question avec le code. Faux : le serveur est injoignable. */
+  const poser = (texte: string): boolean => {
     avatar.couper();
-    if (!envoyer({ type: "question", question, code })) return;
-    setQuestion("");
+    if (!envoyer({ type: "question", question: texte, code })) return false;
+    occupe.current = true;
     setReponse(null);
     setErreur("");
     setCodeModifie(false);
     setEtape("Envoi…");
+    return true;
+  };
+
+  const soumettre = (evenement: FormEvent) => {
+    evenement.preventDefault();
+    if (!poser(question)) return;
+    setQuestion("");
+    setEntendu("");
   };
 
   const lignes = useMemo(
@@ -132,10 +157,14 @@ export function App() {
             className={erreur ? "reponse erreur" : "reponse"}
             aria-live="polite"
           >
+            {entendu && <p className="etape">Vous avez dit : « {entendu} »</p>}
             {etape && <p className="etape">{etape}</p>}
+            {micro.actif && ecoute && !etape && (
+              <p className="etape">Je vous écoute, parlez…</p>
+            )}
             {erreur && <p>{erreur}</p>}
             {reponse && <Reponse reponse={reponse} />}
-            {!etape && !erreur && !reponse && (
+            {!etape && !erreur && !reponse && !micro.actif && (
               <p>Posez une question sur Python ou sur votre code.</p>
             )}
           </div>
@@ -154,16 +183,14 @@ export function App() {
           type="button"
           className={micro.actif ? "micro actif" : "micro"}
           aria-pressed={micro.actif}
-          disabled={!connecte || etape !== ""}
+          disabled={!connecte}
           onClick={basculerMicro}
         >
-          {micro.actif ? "Arrêter" : "Micro"}
+          {micro.actif ? "Couper le micro" : "Micro"}
         </button>
         <button
           type="submit"
-          disabled={
-            !connecte || micro.actif || etape !== "" || !question.trim()
-          }
+          disabled={!connecte || etape !== "" || !question.trim()}
         >
           Envoyer
         </button>

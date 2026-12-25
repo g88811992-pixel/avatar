@@ -59,5 +59,6 @@ def test_connexion_conservee_apres_une_erreur():
     with client.websocket_connect("/ws") as ws:
         ws.send_text("invalide")
         assert ws.receive_json()["type"] == "erreur"
+        assert ws.receive_json()["type"] == "fini"
         ws.send_text('{"type": "question", "question": "toujours là ?"}')
         assert ws.receive_json()["type"] == "accuse"

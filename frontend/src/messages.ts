@@ -6,6 +6,11 @@ export interface MessageQuestion {
   code: string;
 }
 
+/** Le micro est coupé : ce qui vient d'être dit est terminé. */
+export interface MessageFinMicro {
+  type: "fin_micro";
+}
+
 export interface PassageParle {
   dit: string;
   geste: "repos" | "expliquer" | "montrer" | "reflechir" | "feliciter" | "rire";
@@ -42,15 +47,29 @@ export interface MessageReponse {
   type: "reponse";
   passages: PassageParle[];
   code: string | null;
+  /** Faux : les tests du code proposé tournent encore, une suite arrivera. */
+  definitive: boolean;
   sources: { titre: string; url: string }[];
   tests_avant: ResultatTests | null;
   tests_apres: ResultatTests | null;
+}
+
+/** Une phrase lue à voix haute. */
+export interface MessageAudio {
+  type: "audio";
+  /** Numéro du passage dans MessageReponse.passages, à partir de 0. */
+  passage: number;
+  /** Vrai : d'autres phrases du même passage suivent. */
+  suite: boolean;
+  wav: string;
+  levres: FormeLevres[];
 }
 
 export type MessageServeur =
   | { type: "accuse"; question: string; lignes_de_code: number }
   | { type: "etape"; texte: string }
   | { type: "transcription"; texte: string }
-  | { type: "audio"; passage: number; wav: string; levres: FormeLevres[] }
+  | MessageAudio
   | { type: "erreur"; message: string }
+  | { type: "fini" }
   | MessageReponse;

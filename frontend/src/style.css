@@ -121,6 +121,11 @@ main {
   overflow-wrap: anywhere;
 }
 
+/* Rien à montrer : l'avatar prend toute la place */
+.reponse:empty {
+  display: none;
+}
+
 .reponse > p {
   margin: 0 0 10px;
 }

@@ -104,6 +104,9 @@ export class Regard {
     const but = [lacet + this.tremblement[0], tangage + this.tremblement[1]];
     this.ecart = this.ecart.map((e, i) => e + (but[i] - e) * pasYeux);
 
+    // TalkingHead baisse les yeux au hasard, jusqu'à 12° : c'est nous qui décidons
+    this.regler("eyesLookDown", 0);
+    this.regler("eyesLookUp", 0);
     for (const { os, cote } of this.yeux) {
       os.updateWorldMatrix(true, false);
       const [x, y] = angles(os, cible);

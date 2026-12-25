@@ -1,7 +1,7 @@
 import { TalkingHead } from "@met4citizen/talkinghead";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { adoucir, Gestuelle, mesurerVoix } from "./gestes";
-import type { FormeLevres, PassageParle } from "./messages";
+import type { FormeLevres, MessageAudio, PassageParle } from "./messages";
 import { Regard } from "./regard";
 
 const PERSONNAGE = "/avatar/professeur.glb";
@@ -82,10 +82,15 @@ const TRANSITION_MS = 40;
 const ANTICIPATION_MS = 40;
 
 const PAUSE_ENTRE_PASSAGES = 0.15;
+const PAUSE_ENTRE_PHRASES = 0.25;
+// Une seconde de voix faible, ajoutée à une phrase qui a une suite
+const ATTENTE = new Array<number>(10).fill(0);
 // Temps pendant lequel l'émotion reste sur le visage après le dernier mot
 const RETOUR_AU_CALME = 0.8;
 
-interface Passage {
+/** Une phrase du son. Un passage en contient une ou plusieurs. */
+interface Phrase {
+  passage: number;
   // Instants sur l'horloge du son, en secondes
   debut: number;
   fin: number;
@@ -109,7 +114,11 @@ class Avatar {
   // Change à chaque coupure : un son demandé avant n'est plus joué
   private tour = 0;
   private muet = true;
-  private passages: Passage[] = [];
+  private phrases: Phrase[] = [];
+  // Phrases reçues dont le son n'est pas encore prêt
+  private enAttente = 0;
+  // Passage dont le geste est en cours
+  private passage = -1;
   private humeur = HUMEURS.neutre;
   private visage: Record<string, number> = {};
   // Temps du corps, en secondes. Il avance aussi avant le premier son, que le
@@ -178,14 +187,23 @@ class Avatar {
     };
   }
 
+  /** À appeler pendant un clic : le navigateur en exige un pour autoriser le son. */
+  reveiller() {
+    void this.contexte.resume();
+  }
+
+  /** Vrai tant que la voix joue : le micro ne doit pas l'entendre. */
+  parle(): boolean {
+    return this.enAttente > 0 || this.phrases.length > 0;
+  }
+
   /** Arrête la voix et refuse la suite de l'ancienne réponse. */
   couper() {
-    // Appelé pendant un clic : le navigateur exige un clic pour autoriser le son
-    void this.contexte.resume();
+    this.reveiller();
     this.tour += 1;
     this.muet = true;
-    this.passages.forEach(({ source }) => source.stop());
-    this.passages = [];
+    this.phrases.forEach(({ source }) => source.stop());
+    this.phrases = [];
     this.gestuelle?.arreter(this.temps);
     this.ressentir(HUMEURS.neutre);
   }
@@ -193,15 +211,17 @@ class Avatar {
   /** Accepte le son d'une nouvelle réponse. */
   autoriser() {
     this.muet = false;
+    this.passage = -1;
   }
 
-  /** Ajoute un passage à la suite des précédents. */
+  /** Ajoute une phrase à la suite des précédentes. */
   dire(
-    { wav, levres }: { wav: string; levres: FormeLevres[] },
+    { passage, suite, wav, levres }: MessageAudio,
     { geste, emotion }: PassageParle,
   ) {
     if (this.muet) return;
     const tour = this.tour;
+    this.enAttente += 1;
     this.file = this.file
       .then(async () => {
         const octets = Uint8Array.from(atob(wav), (c) => c.charCodeAt(0));
@@ -210,19 +230,29 @@ class Avatar {
         const source = this.contexte.createBufferSource();
         source.buffer = son;
         source.connect(this.contexte.destination);
-        const precedent = this.passages.at(-1)?.fin ?? 0;
+        const precedente = this.phrases.at(-1);
+        const pause =
+          precedente?.passage === passage
+            ? PAUSE_ENTRE_PHRASES
+            : PAUSE_ENTRE_PASSAGES;
         const debut = Math.max(
           this.contexte.currentTime + 0.05,
-          precedent + PAUSE_ENTRE_PASSAGES,
+          (precedente?.fin ?? 0) + pause,
         );
         source.start(debut);
         const fin = debut + son.duration;
-        this.passages.push({
-          debut, fin, levres, geste, emotion, source, commence: false,
-          voix: mesurerVoix(son),
+        const voix = mesurerVoix(son);
+        // Le geste tient pendant la pause qui sépare deux phrases
+        if (suite) voix.push(...ATTENTE);
+        this.phrases.push({
+          passage, debut, fin, levres, geste, emotion, source, voix,
+          commence: false,
         });
       })
-      .catch((erreur) => console.error("Passage illisible", erreur));
+      .catch((erreur) => console.error("Phrase illisible", erreur))
+      .finally(() => {
+        this.enAttente -= 1;
+      });
   }
 
   /**
@@ -244,27 +274,32 @@ class Avatar {
     if (!this.tete || !this.gestuelle || !this.regard) return;
     this.temps += ecoule;
     const heure = this.heure();
-    const passage = this.passages.find(
+    const phrase = this.phrases.find(
       ({ debut, fin }) => heure >= debut && heure < fin,
     );
-    const fin = this.passages.at(-1)?.fin;
+    const fin = this.phrases.at(-1)?.fin;
     if (fin && heure > fin + RETOUR_AU_CALME) {
-      this.passages = [];
+      this.phrases = [];
       this.ressentir(HUMEURS.neutre);
     }
     this.gestuelle.animer(this.temps);
-    if (passage && !passage.commence) {
-      passage.commence = true;
-      this.gestuelle.commencer(passage.geste, this.temps, passage.voix);
-      this.regard.commencer(passage.geste, this.temps);
-      this.ressentir(HUMEURS[passage.emotion]);
+    if (phrase && !phrase.commence) {
+      phrase.commence = true;
+      if (phrase.passage !== this.passage) {
+        this.passage = phrase.passage;
+        this.gestuelle.commencer(phrase.geste, this.temps, phrase.voix);
+        this.regard.commencer(phrase.geste, this.temps);
+        this.ressentir(HUMEURS[phrase.emotion]);
+      } else if (phrase.geste !== "repos") {
+        this.gestuelle.prolonger(this.temps, phrase.voix);
+      }
     }
     this.regard.animer(this.temps, ecoule);
     this.bougerVisage(this.tete, ecoule);
     this.bougerLevres(
       this.tete,
-      passage?.levres ?? [],
-      passage ? (heure - passage.debut) * 1000 + ANTICIPATION_MS : 0,
+      phrase?.levres ?? [],
+      phrase ? (heure - phrase.debut) * 1000 + ANTICIPATION_MS : 0,
     );
   }
 

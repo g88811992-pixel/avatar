@@ -131,10 +131,14 @@ def test_cas_1_corriger_un_code(faux_groq, faux_outils):
         TERMINE,
         finale(CODE_CORRIGE, lignes=[2, 99], sources=[2, 7]),
     )
-    *etapes, reponse = jouer("corrige ce code", CODE)
+    *etapes, provisoire, _, reponse = jouer("corrige ce code", CODE)
 
     assert all(isinstance(e, MessageEtape) for e in etapes)
     assert isinstance(reponse, MessageReponse)
+    # L'avatar peut parler avant la fin des tests, sans rien annoncer sur eux
+    assert not provisoire.definitive and provisoire.tests_apres is None
+    assert reponse.definitive
+    assert reponse.passages == [*provisoire.passages, reponse.passages[-1]]
     assert faux_outils == [CODE, CODE_CORRIGE]  # testé avant, puis après
     assert reponse.code == CODE_CORRIGE
     assert reponse.passages[0].dit == "Voici mon explication."  # sans Markdown

@@ -1,5 +1,7 @@
 # Étape 7 : la voix
 
+> **Mise à jour.** Le micro fonctionne maintenant en direct et la question part toute seule : voir CORRECTIONS-4.md. Ce guide décrit la première version.
+
 ## 1. Concept
 
 L'avatar reçoit des oreilles et une bouche. Les deux fonctionnent sur votre ordinateur, sans clé et sans Internet une fois les modèles téléchargés.
