@@ -19,6 +19,8 @@ Mesures sur le PC « Hp » (Core i7-1165G7, sans carte graphique dédiée, sur b
 
 ## 3. Le micro en temps réel
 
+> **Mise à jour.** Le bouton « Couper le micro » est devenu « Raccrocher » : voir CORRECTIONS-5.md.
+
 1. Cliquez une fois sur « Micro ». Il reste ouvert.
 2. Parlez. Quand vous vous taisez 0,8 seconde, la question part toute seule, avec votre code.
 3. Pendant que l'avatar réfléchit et parle, le micro n'écoute pas, sinon il entendrait l'avatar. Il écoute de nouveau après la réponse.

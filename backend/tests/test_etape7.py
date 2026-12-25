@@ -131,15 +131,38 @@ def test_micro_en_direct_par_le_websocket():
         assert recu["type"] == "transcription" and "code" in recu["texte"]
 
 
-def test_micro_coupe_avant_la_fin():
+def recevoir_transcription(ws) -> str:
+    while (recu := ws.receive_json())["type"] != "transcription":
+        pass
+    return recu["texte"]
+
+
+def test_raccrocher_oublie_la_phrase_commencee():
     with client.websocket_connect("/ws") as ws:
-        for bloc in blocs(dire("Corrige ce code.")):
+        for bloc in blocs(dire("Explique-moi les dictionnaires.")):
             ws.send_bytes(bloc)
-        ws.send_text('{"type": "fin_micro"}')
-        types = [ws.receive_json()["type"] for _ in range(2)]
-        assert types == ["etape", "transcription"]
-        ws.send_text('{"type": "fin_micro"}')  # rien à transcrire
-        assert ws.receive_json()["type"] == "fini"
+        ws.send_text('{"type": "raccrocher"}')
+        for bloc in blocs(dire("Corrige ce code."), silence(1.2)):
+            ws.send_bytes(bloc)
+        texte = recevoir_transcription(ws)
+    assert "code" in texte and "dictionnaire" not in texte
+
+
+def test_plusieurs_questions_dans_le_meme_appel(monkeypatch):
+    """Le micro reste ouvert : chaque question reçoit sa réponse, sans rien rouvrir."""
+    monkeypatch.setattr(agent, "repondre", _reponse)
+    with client.websocket_connect("/ws") as ws:
+        for question, mot in [
+            ("Corrige ce code.", "code"),
+            ("Comment trier une liste ?", "liste"),
+            ("Quelle est la différence entre une liste et un tuple ?", "tuple"),
+        ]:
+            for bloc in blocs(silence(1), dire(question), silence(1.2)):
+                ws.send_bytes(bloc)
+            texte = recevoir_transcription(ws)
+            assert mot in texte
+            ws.send_json({"type": "question", "question": texte})
+            assert recevoir_jusqua_fini(ws)[-2]["type"] == "audio"
 
 
 def _reponse(demande, historique):

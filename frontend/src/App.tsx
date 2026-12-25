@@ -31,6 +31,7 @@ export function App() {
   const occupe = useRef(false);
   // Question comprise au micro : l'étudiant voit si un mot a été mal entendu
   const [entendu, setEntendu] = useState("");
+  // Pendant un appel, vrai quand c'est à l'étudiant de parler
   const [ecoute, setEcoute] = useState(false);
 
   const recevoir = (message: MessageServeur) => {
@@ -75,18 +76,20 @@ export function App() {
     setEtape("");
   }, [connecte]);
 
-  const basculerMicro = () => {
+  // Un appel : le micro reste ouvert de la première question jusqu'à « Raccrocher »
+  const appeler = () => {
     setErreur("");
-    if (micro.actif) {
-      micro.fermer();
-      // Dans une pièce bruyante, ce clic remplace le silence de fin de phrase
-      if (!occupe.current) envoyer({ type: "fin_micro" });
-      return;
-    }
-    // Réponse terminée mais encore lue : l'étudiant interrompt l'avatar
+    // Une réponse terminée mais encore lue s'arrête : l'étudiant prend la parole
     if (occupe.current) avatar.reveiller();
     else avatar.couper();
     void micro.ouvrir();
+  };
+
+  const raccrocher = () => {
+    micro.fermer();
+    avatar.couper();
+    envoyer({ type: "raccrocher" });
+    setEcoute(false);
   };
 
   /** Envoie une question avec le code. Faux : le serveur est injoignable. */
@@ -159,8 +162,10 @@ export function App() {
           >
             {entendu && <p className="etape">Vous avez dit : « {entendu} »</p>}
             {etape && <p className="etape">{etape}</p>}
-            {micro.actif && ecoute && !etape && (
-              <p className="etape">Je vous écoute, parlez…</p>
+            {micro.actif && !etape && (
+              <p className="etape">
+                {ecoute ? "Je vous écoute, parlez…" : "L'avatar vous répond…"}
+              </p>
             )}
             {erreur && <p>{erreur}</p>}
             {reponse && <Reponse reponse={reponse} />}
@@ -182,11 +187,10 @@ export function App() {
         <button
           type="button"
           className={micro.actif ? "micro actif" : "micro"}
-          aria-pressed={micro.actif}
-          disabled={!connecte}
-          onClick={basculerMicro}
+          disabled={!connecte && !micro.actif}
+          onClick={micro.actif ? raccrocher : appeler}
         >
-          {micro.actif ? "Couper le micro" : "Micro"}
+          {micro.actif ? "Raccrocher" : "Micro"}
         </button>
         <button
           type="submit"
