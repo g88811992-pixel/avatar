@@ -12,7 +12,7 @@ import groq
 from groq.types.chat import ChatCompletion, ChatCompletionMessage
 from pydantic import BaseModel, ValidationError
 
-from app.avatar import EMOTIONS, GESTES
+from app.avatar import SENS_EMOTIONS, SENS_GESTES
 from app.config import DOSSIER_BACKEND, Reglages
 
 DOSSIER_PROMPTS = DOSSIER_BACKEND / "prompt"
@@ -36,10 +36,13 @@ def charger_prompt(nom: str) -> str:
     def lire(fichier: str) -> str:
         return Path(DOSSIER_PROMPTS, fichier).read_text(encoding="utf-8")
 
+    def liste(sens: dict) -> str:
+        return "\n".join(f"   - `{nom}` : {quand}." for nom, quand in sens.items())
+
     return (
         (lire("securite.md") + "\n" + lire(f"{nom}.md"))
-        .replace("{{GESTES}}", ", ".join(GESTES))
-        .replace("{{EMOTIONS}}", ", ".join(EMOTIONS))
+        .replace("{{GESTES}}", liste(SENS_GESTES))
+        .replace("{{EMOTIONS}}", liste(SENS_EMOTIONS))
     )
 
 

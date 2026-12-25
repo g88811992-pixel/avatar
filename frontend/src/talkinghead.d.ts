@@ -1,6 +1,6 @@
 // TalkingHead est écrit en JavaScript : voici les types des seules parties utilisées.
 declare module "@met4citizen/talkinghead" {
-  import type { AnimationClip, Object3D } from "three";
+  import type { AnimationClip, Camera, Object3D } from "three";
 
   interface Humeur {
     baseline: Record<string, number>;
@@ -14,6 +14,7 @@ declare module "@met4citizen/talkinghead" {
     animations: AnimationClip[];
     /** Squelette du personnage. */
     armature: Object3D;
+    camera: Camera;
     animMoods: Record<string, Humeur>;
     /** Formes du visage. « realtime » impose une valeur, « null » la libère. */
     mtAvatar: Record<string, { realtime: number | null; needsUpdate: boolean }>;

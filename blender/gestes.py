@@ -15,16 +15,29 @@ from mathutils import Matrix, Quaternion, Vector
 
 IMAGES_PAR_SECONDE = 30
 
-# Geste, puis fichier Rocketbox, première et dernière image gardées
+# Geste, puis ses versions : fichier Rocketbox, première et dernière image gardées
 GESTES = {
-    "repos": ("f_idle_neutral_01", 1, 467),
-    "expliquer": ("f_gestic_talk_relaxed_01", 16, 480),
+    "repos": [("f_idle_neutral_01", 1, 467)],
+    # Une réserve de deux minutes : la page y cherche l'extrait accordé à la voix
+    "expliquer": [
+        ("f_gestic_talk_relaxed_01", 16, 480),
+        ("f_gestic_talk_neutral_01", 140, 720),
+        ("f_gestic_talk_neutral_03", 1, 940),
+        ("f_gestic_talk_self-assured_01", 1, 900),
+        ("f_gestic_talk_self-assured_02", 1, 900),
+    ],
     # La main droite montre le côté : dans la page, le code est à droite du professeur
-    "montrer": ("f_gestic_talk_right_01", 440, 690),
-    "reflechir": ("f_gestic_thoughtful_01", 16, 250),
+    "montrer": [
+        ("f_gestic_talk_right_01", 440, 690),
+        ("f_gestic_presentation_right_01", 270, 400),
+    ],
+    "reflechir": [("f_gestic_thoughtful_01", 16, 250)],
     # Quatre secondes d'applaudissements et six de rire suffisent
-    "feliciter": ("f_claphands_01", 1, 120),
-    "rire": ("f_gestic_laugh_low", 1, 180),
+    "feliciter": [
+        ("f_gestic_listen_accept_04", 1, 159),
+        ("f_claphands_01", 1, 120),
+    ],
+    "rire": [("f_gestic_laugh_low", 1, 180)],
 }
 
 # Part gardée des mouvements de la tête. L'actrice regarde longtemps ailleurs :
@@ -329,11 +342,16 @@ def creer_tout(armature, dossier: Path) -> None:
     for os in armature.pose.bones:
         os.rotation_mode = "QUATERNION"
     armature.animation_data_create()
-    for nom, (fichier, premiere, derniere) in GESTES.items():
+    versions = [
+        (geste, f"{geste}_{n}" if n > 1 else geste, *version)
+        for geste, liste in GESTES.items()
+        for n, version in enumerate(liste, start=1)
+    ]
+    for geste, nom, fichier, premiere, derniere in versions:
         mouvement = Mouvement(dossier / f"{fichier}.max.fbx")
         bpy.context.scene.render.fps = IMAGES_PAR_SECONDE
         poses = [
-            acteur.pose(mouvement, image, TETE.get(nom, 1))
+            acteur.pose(mouvement, image, TETE.get(geste, 1))
             for image in range(premiere, derniere + 1)
         ]
         mouvement.effacer()

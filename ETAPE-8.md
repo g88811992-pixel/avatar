@@ -40,7 +40,7 @@ La liste se trouve dans `backend/app/avatar.py`. Un test vérifie que le personn
 
 ## 4. Limites à connaître
 
-- **La licence de Claudia.** Seul `claudia.glb` est sur GitHub, et le dépôt doit rester privé et réservé à vous seul. Avant de le rendre public, il faudrait retirer Claudia, y compris de l'historique. Pour que des étudiants l'utilisent, ou pour une mise en ligne, il faut [l'accord écrit de Renderpeople](https://renderpeople.com/?p=3072).
+- **La licence de Claudia.** Son fichier `claudia.glb` n'est plus sur GitHub, ni dans l'historique, car le dépôt est public. Pour que des étudiants l'utilisent, ou pour une mise en ligne, il faut [l'accord écrit de Renderpeople](https://renderpeople.com/?p=3072).
 - **Les lèvres sont approchées.** Claudia a 15 formes de bouche. Quelques sons français se ressemblent donc à l'image.
 - **Un geste dure de 4 à 15 secondes au plus.** Il s'arrête en douceur avec le passage. Si le passage est plus long, Claudia revient au repos.
 - **Une petite pause** de 0,15 seconde sépare deux passages, en plus du silence à la fin de la voix.
@@ -49,7 +49,7 @@ La liste se trouve dans `backend/app/avatar.py`. Un test vérifie que le personn
 
 | Fichier | État | Rôle |
 |---|---|---|
-| `frontend/public/avatar/claudia.glb` | nouveau, dépôt privé seulement | Le personnage |
+| `frontend/public/avatar/claudia.glb` | nouveau, retiré depuis | Le personnage |
 | `blender/preparer_avatar.py` | nouveau | Lit le FBX et crée le GLB |
 | `blender/visage.py`, `squelette.py`, `gestes.py`, `materiau.py`, `reperes.json` | nouveaux | Le visage, les os, les gestes et les textures |
 | `backend/app/voix/levres.py` | nouveau | Les lèvres |

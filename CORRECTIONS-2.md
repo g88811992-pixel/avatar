@@ -34,7 +34,7 @@
 | `blender/preparer_avatar.py`, `visage.py`, `squelette.py`, `materiau.py`, `reperes.json` | supprimés | Ils ne servaient qu'à Claudia |
 | `backend/app/avatar.py`, `backend/demonstration.py`, `backend/tests/test_etape8.py`, `.gitignore`, `ETAPE-8.md` | modifiés | Nouveau nom du personnage |
 
-Claudia et ses scripts restent dans l'historique de GitHub (commit c030ac1), si vous voulez revenir en arrière.
+Claudia a été effacée du dépôt et de son historique, car le dépôt est public. Une copie privée reste dans les fichiers du projet Claude, dossier `claudia-sauvegarde`.
 
 ## 4. Mettre à jour sous Windows (PowerShell)
 
@@ -81,7 +81,7 @@ blender\.venv\Scripts\python.exe blender\ajouter_gestes.py avatar.glb dossier_de
 ## 7. Licences
 
 - **Avaturn :** gratuit pour un usage non commercial, d'après [TalkingHead](https://github.com/met4citizen/TalkingHead). Pour un usage commercial, il faut prévenir Avaturn.
-- **Le dépôt doit rester privé.** Son historique contient encore Claudia, sous licence Renderpeople.
+- **Claudia ne doit jamais revenir dans ce dépôt public.** Sa licence Renderpeople interdit de laisser son fichier en téléchargement libre.
 
 ## 8. Vérifié et non vérifié
 

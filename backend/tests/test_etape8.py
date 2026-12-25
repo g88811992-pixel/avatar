@@ -9,7 +9,8 @@ from fastapi.testclient import TestClient
 from piper_tts.voice import PhonemeAlignment
 
 from app import agent, main
-from app.avatar import EMOTIONS, GESTES
+from app.avatar import EMOTIONS, GESTES, SENS_EMOTIONS, SENS_GESTES
+from app.llm import charger_prompt
 from app.main import app
 from app.messages import MessageReponse
 from app.reponse import PassageParle
@@ -31,7 +32,45 @@ def glb() -> dict:
 
 
 def test_le_llm_ne_connait_que_les_gestes_du_personnage(glb):
-    assert sorted(a["name"] for a in glb["animations"]) == sorted(GESTES)
+    # « expliquer_2 » est une autre version de « expliquer »
+    noms = {animation["name"].split("_")[0] for animation in glb["animations"]}
+    assert noms == set(GESTES)
+
+
+@pytest.mark.parametrize("prompt", ["3_repondre_question", "5_reponse_finale"])
+def test_le_llm_connait_le_sens_de_chaque_geste(prompt):
+    assert set(SENS_GESTES) == set(GESTES) and set(SENS_EMOTIONS) == set(EMOTIONS)
+    texte = charger_prompt(prompt)
+    for sens in [*SENS_GESTES.values(), *SENS_EMOTIONS.values()]:
+        assert sens in texte
+
+
+@pytest.mark.parametrize(
+    "geste, emotion, lignes, code_affiche, attendu",
+    [
+        ("montrer", "neutre", [], False, ("expliquer", "neutre")),
+        ("montrer", "neutre", [], True, ("montrer", "neutre")),
+        ("montrer", "surprise", [2], True, ("montrer", "surprise")),
+        ("rire", "joie", [2], True, ("expliquer", "joie")),
+        ("feliciter", "tristesse", [], False, ("feliciter", "joie")),
+    ],
+)
+def test_geste_contradictoire_corrige(geste, emotion, lignes, code_affiche, attendu):
+    passage = PassageParle(dit="Bonjour", geste=geste, emotion=emotion, lignes=lignes)
+    corrige = agent._accorder_geste(passage, code_affiche)
+    assert (corrige.geste, corrige.emotion) == attendu
+
+
+@pytest.mark.parametrize(
+    "dit, attendu",
+    [
+        ("À ton avis, que vaut i ?", "reflechir"),
+        ("Pourquoi ? Parce que la liste est vide.", "expliquer"),
+    ],
+)
+def test_une_question_a_l_etudiant_fait_reflechir(dit, attendu):
+    passage = PassageParle(dit=dit, geste="expliquer", emotion="neutre", lignes=[])
+    assert agent._accorder_geste(passage, False).geste == attendu
 
 
 def test_le_visage_a_toutes_les_formes_utilisees(glb):

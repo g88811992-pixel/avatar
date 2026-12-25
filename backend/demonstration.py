@@ -88,7 +88,7 @@ async def main() -> None:
               f"{sum(len(s['levres']) for s in sons)} formes de bouche")
         print("[À VOIR]  14. Le professeur parle et bouge : dans la page, http://localhost:5173\n")
         for passage in passages:
-            print(f"    « {passage['dit']} »")
+            print(f"    [{passage['geste']}, {passage['emotion']}] « {passage['dit']} »")
 
         _, suite, _ = await demander(ws, SUITE, code)
         print(f"\nMémoire. Question de suite : {SUITE}")

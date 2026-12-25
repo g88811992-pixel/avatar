@@ -1,7 +1,8 @@
 import { TalkingHead } from "@met4citizen/talkinghead";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { adoucir, Gestuelle } from "./gestes";
+import { adoucir, Gestuelle, mesurerVoix } from "./gestes";
 import type { FormeLevres, PassageParle } from "./messages";
+import { Regard } from "./regard";
 
 const PERSONNAGE = "/avatar/professeur.glb";
 
@@ -16,7 +17,7 @@ const HUMEURS: Record<PassageParle["emotion"], string> = {
 // Expressions réglées pour ce personnage avec les formes de son visage (0 à 1)
 const VISAGES: Record<string, Record<string, number>> = {
   // Un léger sourire : au repos, son visage paraît sévère
-  neutral: { eyesLookDown: 0.1, mouthSmileLeft: 0.2, mouthSmileRight: 0.2 },
+  neutral: { mouthSmileLeft: 0.2, mouthSmileRight: 0.2 },
   joie: {
     mouthSmileLeft: 0.75,
     mouthSmileRight: 0.75,
@@ -28,7 +29,6 @@ const VISAGES: Record<string, Record<string, number>> = {
     browInnerUp: 0.9,
     mouthFrownLeft: 0.6,
     mouthFrownRight: 0.6,
-    eyesLookDown: 0.2,
   },
   surprise: {
     browInnerUp: 0.8,
@@ -40,10 +40,10 @@ const VISAGES: Record<string, Record<string, number>> = {
   },
 };
 
-// Formes du visage commandées par l'émotion. Le regard reste à TalkingHead.
+// Formes du visage commandées par l'émotion
 const FORMES_VISAGE = [
   ...new Set(Object.values(VISAGES).flatMap((v) => Object.keys(v))),
-].filter((forme) => forme !== "eyesLookDown");
+];
 
 // Temps pour faire l'essentiel (63 %) du chemin vers une nouvelle expression, en
 // secondes. Laissé à TalkingHead, un sourire n'était pas arrivé après 3 secondes.
@@ -90,6 +90,8 @@ interface Passage {
   debut: number;
   fin: number;
   levres: FormeLevres[];
+  // Force de la voix, pour accorder les gestes aux mots forts
+  voix: number[];
   geste: PassageParle["geste"];
   emotion: PassageParle["emotion"];
   source: AudioBufferSourceNode;
@@ -102,6 +104,7 @@ class Avatar {
   // Vides tant que le personnage n'est pas chargé
   private tete: TalkingHead | null = null;
   private gestuelle: Gestuelle | null = null;
+  private regard: Regard | null = null;
   private file: Promise<void> = Promise.resolve();
   // Change à chaque coupure : un son demandé avant n'est plus joué
   private tour = 0;
@@ -109,7 +112,9 @@ class Avatar {
   private passages: Passage[] = [];
   private humeur = HUMEURS.neutre;
   private visage: Record<string, number> = {};
-  private derniereHeure = 0;
+  // Temps du corps, en secondes. Il avance aussi avant le premier son, que le
+  // navigateur bloque jusqu'au premier clic
+  private temps = 0;
 
   /** Charge le personnage une fois. Rend la fonction qui le retire. */
   charger(cadre: HTMLElement, surEtat: (texte: string) => void): () => void {
@@ -122,12 +127,12 @@ class Avatar {
         lipsyncModules: [],
         ttsEndpoint: "N/A",
         // Appelé à chaque image, après la pose et avant le visage
-        update: () => this.animer(),
+        update: (ms: number) => this.animer(ms / 1000),
         // Fluidité des gestes : autant d'images que l'écran, jusqu'à 60
         modelFPS: 60,
-        // Le professeur regarde l'étudiant la plupart du temps
-        avatarIdleEyeContact: 0.8,
-        avatarIdleHeadMove: 0.3,
+        // Le regard est à nous (voir regard.ts) : pas de mouvement au hasard
+        avatarIdleEyeContact: 0,
+        avatarIdleHeadMove: 0,
         cameraView: "upper",
         cameraRotateEnable: false,
         // Recul suffisant pour voir les mains
@@ -153,6 +158,7 @@ class Avatar {
       });
       if (retire) return;
       this.gestuelle = new Gestuelle(tete.animations, tete.armature);
+      this.regard = new Regard(tete.armature, tete.camera, tete.mtAvatar);
       this.tete = tete;
       surEtat("");
     };
@@ -166,6 +172,7 @@ class Avatar {
       retire = true;
       this.tete = null;
       this.gestuelle = null;
+      this.regard = null;
       tete?.dispose();
       cadre.replaceChildren();
     };
@@ -179,7 +186,7 @@ class Avatar {
     this.muet = true;
     this.passages.forEach(({ source }) => source.stop());
     this.passages = [];
-    this.gestuelle?.arreter(this.heure());
+    this.gestuelle?.arreter(this.temps);
     this.ressentir(HUMEURS.neutre);
   }
 
@@ -212,6 +219,7 @@ class Avatar {
         const fin = debut + son.duration;
         this.passages.push({
           debut, fin, levres, geste, emotion, source, commence: false,
+          voix: mesurerVoix(son),
         });
       })
       .catch((erreur) => console.error("Passage illisible", erreur));
@@ -232,28 +240,27 @@ class Avatar {
   }
 
   /** Accorde le geste, l'émotion et les lèvres au son, à chaque image. */
-  private animer() {
-    if (!this.tete || !this.gestuelle) return;
+  private animer(ecoule: number) {
+    if (!this.tete || !this.gestuelle || !this.regard) return;
+    this.temps += ecoule;
     const heure = this.heure();
     const passage = this.passages.find(
       ({ debut, fin }) => heure >= debut && heure < fin,
     );
-    if (passage && !passage.commence) {
-      passage.commence = true;
-      this.gestuelle.commencer(
-        passage.geste,
-        heure,
-        passage.fin - passage.debut,
-      );
-      this.ressentir(HUMEURS[passage.emotion]);
-    }
     const fin = this.passages.at(-1)?.fin;
     if (fin && heure > fin + RETOUR_AU_CALME) {
       this.passages = [];
       this.ressentir(HUMEURS.neutre);
     }
-    this.gestuelle.animer(heure);
-    this.bougerVisage(this.tete, heure);
+    this.gestuelle.animer(this.temps);
+    if (passage && !passage.commence) {
+      passage.commence = true;
+      this.gestuelle.commencer(passage.geste, this.temps, passage.voix);
+      this.regard.commencer(passage.geste, this.temps);
+      this.ressentir(HUMEURS[passage.emotion]);
+    }
+    this.regard.animer(this.temps, ecoule);
+    this.bougerVisage(this.tete, ecoule);
     this.bougerLevres(
       this.tete,
       passage?.levres ?? [],
@@ -262,9 +269,7 @@ class Avatar {
   }
 
   /** Rapproche le visage de l'émotion en cours, un peu à chaque image. */
-  private bougerVisage(tete: TalkingHead, heure: number) {
-    const ecoule = Math.max(0, heure - this.derniereHeure);
-    this.derniereHeure = heure;
+  private bougerVisage(tete: TalkingHead, ecoule: number) {
     const pas = 1 - Math.exp(-ecoule / VITESSE_EMOTION);
     for (const nom of FORMES_VISAGE) {
       const but = VISAGES[this.humeur][nom] ?? 0;

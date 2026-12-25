@@ -10,8 +10,8 @@ __pycache__/
 node_modules/
 dist/
 
-# Personnages. Seul professeur.glb est suivi. Le dépôt doit rester privé : l'historique
-# contient l'ancien personnage, Claudia, sous licence Renderpeople
+# Personnages. Seul professeur.glb est suivi. Ne jamais ajouter l'ancien personnage,
+# Claudia : sa licence Renderpeople interdit de le publier
 *.fbx
 *.glb
 !frontend/public/avatar/professeur.glb
