@@ -8,6 +8,27 @@ import { useEffect, useLayoutEffect, useState } from "react";
 self.MonacoEnvironment = { getWorker: () => new EditorWorker() };
 loader.config({ monaco });
 
+// Couleurs de l'éditeur, accordées à celles de la page (voir style.css)
+monaco.editor.defineTheme("tuteur", {
+  base: "vs",
+  inherit: true,
+  rules: [
+    { token: "keyword", foreground: "1f5f99", fontStyle: "bold" },
+    { token: "string", foreground: "8a5a00" },
+    { token: "number", foreground: "a3341f" },
+    { token: "comment", foreground: "68717d" },
+  ],
+  colors: {
+    "editor.background": "#ffffff",
+    "editor.foreground": "#17202b",
+    "editorLineNumber.foreground": "#8b939e",
+    "editorLineNumber.activeForeground": "#17202b",
+    "editor.lineHighlightBackground": "#f5f6f7",
+    "editor.lineHighlightBorder": "#00000000",
+    "editorOverviewRuler.border": "#00000000",
+  },
+});
+
 interface Props {
   code: string;
   titre: string;
@@ -53,7 +74,7 @@ export function EditeurCode({
   return (
     <Editor
       language="python"
-      theme="vs-dark"
+      theme="tuteur"
       value={code}
       onChange={(valeur) => surChangement?.(valeur ?? "")}
       onMount={setEditeur}
@@ -61,8 +82,11 @@ export function EditeurCode({
       options={{
         ariaLabel: titre,
         automaticLayout: true,
-        fontSize: 14,
+        fontSize: 15,
+        lineHeight: 24,
+        hideCursorInOverviewRuler: true,
         minimap: { enabled: false },
+        padding: { top: 12, bottom: 12 },
         readOnly: !surChangement,
         scrollBeyondLastLine: false,
         tabSize: 4,

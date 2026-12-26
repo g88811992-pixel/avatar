@@ -1,5 +1,6 @@
 import { type ChangeEvent, type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { EditeurCode } from "./EditeurCode";
+import { IconeImage, IconeMicro, IconeRaccrocher } from "./Icones";
 import { lireCode } from "./image";
 import type { MessageReponse, MessageServeur, PassageParle } from "./messages";
 import { Reponse } from "./Reponse";
@@ -144,24 +145,35 @@ export function App() {
     [reponse, codeModifie],
   );
 
+  // Ce qui se passe maintenant, en une phrase
+  let situation = "Posez une question sur Python ou sur votre code.";
+  if (etape) situation = etape;
+  else if (micro.actif) {
+    situation = ecoute ? "Je vous écoute, parlez…" : "L'avatar vous répond…";
+  }
+  const tourEtudiant = micro.actif && ecoute && !etape;
+
   return (
     <div className="page">
-      <header>
-        <h1>Avatar tuteur Python</h1>
-        <span className={connecte ? "etat connecte" : "etat"} role="status">
-          {connecte ? "Connecté" : "Serveur injoignable"}
-        </span>
-      </header>
+      <main className="travail">
+        <header>
+          <h1>Avatar tuteur Python</h1>
+        </header>
 
-      <main>
-        <div className="codes">
+        <section className="feuille" aria-label="Code de l'étudiant">
           <div className="barre">
+            <h2>Votre code</h2>
+            <span className="avis" role="status">
+              {avisImage}
+            </span>
             <button
               type="button"
+              className="discret"
               disabled={lecture}
               title="L'image est envoyée à Groq, qui y lit le code"
               onClick={() => choixImage.current?.click()}
             >
+              <IconeImage />
               {lecture ? "Lecture de l'image…" : "Importer une image"}
             </button>
             <input
@@ -172,9 +184,8 @@ export function App() {
               hidden
               onChange={importer}
             />
-            <span role="status">{avisImage}</span>
           </div>
-          <section className="editeur" aria-label="Code de l'étudiant">
+          <div className="editeur">
             <EditeurCode
               code={code}
               titre="Éditeur de code Python"
@@ -185,65 +196,74 @@ export function App() {
                 setAvisImage("");
               }}
             />
-          </section>
-          {reponse?.code && (
-            <>
-              <h2>Code proposé par le tuteur</h2>
-              <section className="editeur" aria-label="Code proposé">
-                <EditeurCode code={reponse.code} titre="Code proposé" />
-              </section>
-            </>
-          )}
-        </div>
-
-        <section className="tuteur" aria-label="Tuteur">
-          <div className="avatar">
-            <div ref={cadre} className="scene" />
-            {chargement && <p>{chargement}</p>}
-          </div>
-          <div
-            className={erreur ? "reponse erreur" : "reponse"}
-            aria-live="polite"
-          >
-            {entendu && <p className="etape">Vous avez dit : « {entendu} »</p>}
-            {etape && <p className="etape">{etape}</p>}
-            {micro.actif && !etape && (
-              <p className="etape">
-                {ecoute ? "Je vous écoute, parlez…" : "L'avatar vous répond…"}
-              </p>
-            )}
-            {erreur && <p>{erreur}</p>}
-            {reponse && <Reponse reponse={reponse} />}
-            {!etape && !erreur && !reponse && !micro.actif && (
-              <p>Posez une question sur Python ou sur votre code.</p>
-            )}
           </div>
         </section>
+
+        {reponse?.code && (
+          <section className="feuille proposee" aria-label="Code proposé">
+            <div className="barre">
+              <h2>Code proposé par le tuteur</h2>
+            </div>
+            <div className="editeur">
+              <EditeurCode code={reponse.code} titre="Code proposé" />
+            </div>
+          </section>
+        )}
+
+        <div className="details" aria-live="polite">
+          {reponse && <Reponse reponse={reponse} />}
+        </div>
       </main>
 
-      <form onSubmit={soumettre}>
-        <input
-          value={question}
-          onChange={(evenement) => setQuestion(evenement.target.value)}
-          placeholder="Ex. : corrige ce code"
-          aria-label="Votre question"
-          maxLength={2000}
-        />
-        <button
-          type="button"
-          className={micro.actif ? "micro actif" : "micro"}
-          disabled={!connecte && !micro.actif}
-          onClick={micro.actif ? raccrocher : appeler}
-        >
-          {micro.actif ? "Raccrocher" : "Micro"}
-        </button>
-        <button
-          type="submit"
-          disabled={!connecte || etape !== "" || !question.trim()}
-        >
-          Envoyer
-        </button>
-      </form>
+      <section className="tuteur" aria-label="Tuteur">
+        <div className="avatar">
+          <div ref={cadre} className="scene" />
+          {chargement && <p className="chargement">{chargement}</p>}
+          <span className={connecte ? "etat connecte" : "etat"} role="status">
+            {connecte ? "Connecté" : "Serveur injoignable"}
+          </span>
+        </div>
+
+        <div className="appel">
+          <div className="situation" aria-live="polite">
+            <p className={tourEtudiant ? "ecoute" : etape ? "travaille" : undefined}>
+              {situation}
+            </p>
+            {entendu && (
+              <p className="entendu">Vous avez dit : « {entendu} »</p>
+            )}
+          </div>
+          <button
+            type="button"
+            className={micro.actif ? "micro actif" : "micro"}
+            disabled={!connecte && !micro.actif}
+            onClick={micro.actif ? raccrocher : appeler}
+          >
+            {micro.actif ? <IconeRaccrocher /> : <IconeMicro />}
+            {micro.actif ? "Raccrocher" : "Micro"}
+          </button>
+        </div>
+
+        <div className="alerte" aria-live="polite">
+          {erreur}
+        </div>
+
+        <form onSubmit={soumettre}>
+          <input
+            value={question}
+            onChange={(evenement) => setQuestion(evenement.target.value)}
+            placeholder="Ex. : corrige ce code"
+            aria-label="Votre question"
+            maxLength={2000}
+          />
+          <button
+            type="submit"
+            disabled={!connecte || etape !== "" || !question.trim()}
+          >
+            Envoyer
+          </button>
+        </form>
+      </section>
     </div>
   );
 }
