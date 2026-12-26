@@ -155,115 +155,113 @@ export function App() {
 
   return (
     <div className="page">
-      <main className="travail">
-        <header>
-          <h1>Avatar tuteur Python</h1>
-        </header>
+      <header>
+        <h1>Avatar tuteur Python</h1>
+        <span className={connecte ? "etat connecte" : "etat"} role="status">
+          {connecte ? "Connecté" : "Serveur injoignable"}
+        </span>
+      </header>
 
-        <section className="feuille" aria-label="Code de l'étudiant">
-          <div className="barre">
-            <h2>Votre code</h2>
-            <span className="avis" role="status">
-              {avisImage}
-            </span>
-            <button
-              type="button"
-              className="discret"
-              disabled={lecture}
-              title="L'image est envoyée à Groq, qui y lit le code"
-              onClick={() => choixImage.current?.click()}
-            >
-              <IconeImage />
-              {lecture ? "Lecture de l'image…" : "Importer une image"}
-            </button>
-            <input
-              ref={choixImage}
-              type="file"
-              accept="image/*"
-              aria-label="Image contenant du code"
-              hidden
-              onChange={importer}
-            />
-          </div>
-          <div className="editeur">
-            <EditeurCode
-              code={code}
-              titre="Éditeur de code Python"
-              lignes={lignes}
-              surChangement={(valeur) => {
-                setCode(valeur);
-                setCodeModifie(true);
-                setAvisImage("");
-              }}
-            />
-          </div>
-        </section>
-
-        {reponse?.code && (
-          <section className="feuille proposee" aria-label="Code proposé">
+      <main className="fenetre">
+        <div className="codes">
+          <section className="feuille" aria-label="Code de l'étudiant">
             <div className="barre">
-              <h2>Code proposé par le tuteur</h2>
+              <h2>Votre code</h2>
+              <button
+                type="button"
+                className="discret"
+                disabled={lecture}
+                title="L'image est envoyée à Groq, qui y lit le code"
+                onClick={() => choixImage.current?.click()}
+              >
+                <IconeImage />
+                {lecture ? "Lecture de l'image…" : "Importer une image"}
+              </button>
+              <input
+                ref={choixImage}
+                type="file"
+                accept="image/*"
+                aria-label="Image contenant du code"
+                hidden
+                onChange={importer}
+              />
             </div>
+            <p className="avis" role="status">
+              {avisImage}
+            </p>
             <div className="editeur">
-              <EditeurCode code={reponse.code} titre="Code proposé" />
+              <EditeurCode
+                code={code}
+                titre="Éditeur de code Python"
+                lignes={lignes}
+                surChangement={(valeur) => {
+                  setCode(valeur);
+                  setCodeModifie(true);
+                  setAvisImage("");
+                }}
+              />
             </div>
           </section>
-        )}
+
+          {reponse?.code && (
+            <section className="feuille proposee" aria-label="Code proposé">
+              <div className="barre">
+                <h2>Code proposé par le tuteur</h2>
+              </div>
+              <div className="editeur">
+                <EditeurCode code={reponse.code} titre="Code proposé" />
+              </div>
+            </section>
+          )}
+        </div>
 
         <div className="details" aria-live="polite">
           {reponse && <Reponse reponse={reponse} />}
         </div>
       </main>
 
-      <section className="tuteur" aria-label="Tuteur">
+      <div className="cote">
         <div className="avatar">
           <div ref={cadre} className="scene" />
           {chargement && <p className="chargement">{chargement}</p>}
-          <span className={connecte ? "etat connecte" : "etat"} role="status">
-            {connecte ? "Connecté" : "Serveur injoignable"}
-          </span>
         </div>
 
-        <div className="appel">
+        <section className="pupitre" aria-label="Tuteur">
+          <div className="alerte" aria-live="polite">
+            {erreur}
+          </div>
           <div className="situation" aria-live="polite">
             <p className={tourEtudiant ? "ecoute" : etape ? "travaille" : undefined}>
               {situation}
             </p>
-            {entendu && (
-              <p className="entendu">Vous avez dit : « {entendu} »</p>
-            )}
+            {entendu && <p className="entendu">Vous avez dit : « {entendu} »</p>}
           </div>
-          <button
-            type="button"
-            className={micro.actif ? "micro actif" : "micro"}
-            disabled={!connecte && !micro.actif}
-            onClick={micro.actif ? raccrocher : appeler}
-          >
-            {micro.actif ? <IconeRaccrocher /> : <IconeMicro />}
-            {micro.actif ? "Raccrocher" : "Micro"}
-          </button>
-        </div>
-
-        <div className="alerte" aria-live="polite">
-          {erreur}
-        </div>
-
-        <form onSubmit={soumettre}>
-          <input
-            value={question}
-            onChange={(evenement) => setQuestion(evenement.target.value)}
-            placeholder="Ex. : corrige ce code"
-            aria-label="Votre question"
-            maxLength={2000}
-          />
-          <button
-            type="submit"
-            disabled={!connecte || etape !== "" || !question.trim()}
-          >
-            Envoyer
-          </button>
-        </form>
-      </section>
+          <form onSubmit={soumettre}>
+            <button
+              type="button"
+              className={micro.actif ? "micro actif" : "micro"}
+              disabled={!connecte && !micro.actif}
+              onClick={micro.actif ? raccrocher : appeler}
+            >
+              {micro.actif ? <IconeRaccrocher /> : <IconeMicro />}
+              {micro.actif ? "Raccrocher" : "Micro"}
+            </button>
+            <input
+              value={question}
+              onChange={(evenement) => setQuestion(evenement.target.value)}
+              placeholder="Ex. : corrige ce code"
+              aria-label="Votre question"
+              maxLength={2000}
+            />
+            <button
+              type="submit"
+              disabled={!connecte || etape !== "" || !question.trim()}
+            >
+              Envoyer
+            </button>
+          </form>
+        </section>
+      </div>
     </div>
   );
 }

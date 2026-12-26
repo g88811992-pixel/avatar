@@ -17,6 +17,7 @@
   --jaune: #ffd43b;
   --reussi: #17703c;
   --echec: #b3261e;
+  --ombre: 0 24px 60px rgb(23 32 43 / 30%), 0 4px 12px rgb(23 32 43 / 16%);
   --arrondi: 10px;
 
   color-scheme: light;
@@ -38,154 +39,38 @@ ul {
   margin: 0;
 }
 
-/* À gauche le travail de l'étudiant, à droite le professeur */
+/* Une seule scène : le professeur debout, le code dans une fenêtre à côté de lui */
 .page {
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(360px, 2fr);
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1.75fr) minmax(340px, 1fr);
+  gap: 16px 28px;
   height: 100dvh;
+  padding: 20px 28px 24px;
+  overflow: hidden;
+  background: radial-gradient(
+    circle at 82% 36%,
+    #d3e0e2 0,
+    #a3bbc0 36%,
+    #7b999f 82%
+  );
 }
 
-.travail {
+/* À droite : le professeur, puis la question juste sous lui */
+.cote {
   display: flex;
+  grid-row: 1 / -1;
+  grid-column: 2;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-}
-
-header {
-  padding: 16px 24px;
-}
-
-h1 {
-  font-size: 1.375rem;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-}
-
-h2 {
-  font-size: 1rem;
-  font-weight: 600;
-}
-
-/* Code : mêmes gris que Visual Studio Code, autour du thème sombre de Monaco */
-
-.feuille {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
-  background: #1e1e1e;
-  color: #e4e6e9;
-}
-
-.proposee {
-  border-top: 1px solid #3c3c3c;
-}
-
-.barre {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 16px;
-  min-height: 56px;
-  padding: 6px 24px;
-  background: #252526;
-}
-
-.avis {
-  flex: 1;
-  color: #b4b9c0;
-  font-size: 0.9375rem;
-}
-
-.editeur {
-  flex: 1;
-  min-height: 0;
-}
-
-/* Lignes désignées par le tuteur dans le code de l'étudiant */
-.ligne-en-cause {
-  background: rgb(255 212 59 / 20%);
-}
-
-.marge-en-cause {
-  width: 4px !important;
-  background: var(--jaune);
-}
-
-/* Boutons et champ de saisie */
-
-button,
-form input {
-  min-height: 44px;
-  border: 1px solid transparent;
-  border-radius: var(--arrondi);
-  font: inherit;
-}
-
-button {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 0 16px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-button:disabled {
-  cursor: not-allowed;
-}
-
-:focus-visible {
-  outline: 3px solid var(--bleu);
-  outline-offset: 2px;
-}
-
-.discret {
-  border-color: #55585c;
-  background: transparent;
-  color: inherit;
-}
-
-.discret:hover:enabled {
-  border-color: #8a8f96;
-  background: #37373a;
-}
-
-.discret:disabled {
-  color: #9da3ab;
-}
-
-.feuille :focus-visible {
-  outline-color: var(--jaune);
-}
-
-/* Professeur */
-
-.tuteur {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-width: 0;
-  min-height: 0;
-  padding: 0 20px 20px;
-  background: linear-gradient(#2b6fad, var(--bleu-nuit));
-  color: #ffffff;
-}
-
-.tuteur :focus-visible {
-  outline-color: var(--jaune);
 }
 
 .avatar {
   position: relative;
   flex: 1;
   min-height: 200px;
-  /* Le professeur va jusqu'aux bords du panneau */
-  margin: 0 -20px;
-  overflow: hidden;
+  margin: -20px -28px 0;
 }
 
 .scene {
@@ -195,14 +80,30 @@ button:disabled {
 
 .chargement {
   position: absolute;
-  inset: auto 20px 20px;
+  inset: 45% 20px auto;
   text-align: center;
 }
 
+header {
+  position: relative;
+  display: flex;
+  grid-column: 1;
+  align-items: center;
+  gap: 16px;
+}
+
+h1 {
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+h2 {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
 .etat {
-  position: absolute;
-  top: 18px;
-  right: 20px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -226,31 +127,189 @@ button:disabled {
   color: var(--reussi);
 }
 
-.appel {
+/* Fenêtre de code */
+
+.fenetre {
+  position: relative;
+  display: flex;
+  grid-column: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #1e1e1e;
+  box-shadow: var(--ombre);
+  color: #e4e6e9;
+  color-scheme: dark;
+}
+
+.codes {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.feuille {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.proposee {
+  border-left: 1px solid #3c3c3c;
+}
+
+.barre {
   display: flex;
   align-items: center;
-  gap: 16px;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: 4px 8px 4px 20px;
+  background: #252526;
+}
+
+.avis {
+  padding: 8px 20px;
+  background: #2d2d30;
+  color: #c9cdd3;
+  font-size: 0.875rem;
+}
+
+.avis:empty,
+.alerte:empty,
+.details:empty {
+  display: none;
+}
+
+.editeur {
+  flex: 1;
+  min-height: 0;
+}
+
+.ligne-en-cause {
+  background: rgb(255 212 59 / 20%);
+}
+
+.marge-en-cause {
+  width: 4px !important;
+  background: var(--jaune);
+}
+
+.details {
+  --reussi: #6fcf97;
+  --echec: #ff8f85;
+  --encre-douce: #b4b9c0;
+  --bleu: #7ab8f0;
+
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+  max-height: 42%;
+  padding: 14px 20px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  border-top: 1px solid #3c3c3c;
+  background: #252526;
+  font-size: 0.9375rem;
+}
+
+.details > * {
+  flex: 1 1 210px;
+  min-width: 0;
+}
+
+/* Boutons et question */
+
+button,
+form input {
+  min-height: 48px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  font: inherit;
+}
+
+button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 20px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+:focus-visible {
+  outline: 3px solid var(--bleu);
+  outline-offset: 2px;
+}
+
+.fenetre :focus-visible {
+  outline-color: var(--jaune);
+  outline-offset: -3px;
+}
+
+.discret {
+  min-height: 44px;
+  padding: 0 12px;
+  background: transparent;
+  color: inherit;
+  font-size: 0.9375rem;
+}
+
+.discret:hover:enabled {
+  background: #37373a;
+}
+
+.discret:disabled {
+  color: #9da3ab;
+}
+
+/* La question, sous le professeur */
+.pupitre {
+  position: relative;
+  flex: none;
+  padding: 14px 16px 16px;
+  border-radius: 18px;
+  background: var(--papier);
+  box-shadow: var(--ombre);
 }
 
 .situation {
-  flex: 1;
-  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+  max-height: 4.4em;
+  margin: 0 4px 10px;
+  overflow-y: auto;
   overflow-wrap: anywhere;
-  font-size: 1.0625rem;
-  font-weight: 500;
+  font-weight: 600;
 }
 
-/* Une longue question ne doit pas repousser le professeur */
 .entendu {
-  max-height: 4.4em;
-  margin-top: 2px;
-  overflow-y: auto;
-  color: #d5e4f2;
-  font-size: 0.9375rem;
+  color: var(--encre-douce);
   font-weight: 400;
 }
 
-/* Un point animé : l'étudiant peut parler, ou le tuteur travaille */
+.alerte {
+  max-height: 34dvh;
+  margin-bottom: 12px;
+  padding: 12px 16px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  border-radius: 12px;
+  background: #fdecea;
+  color: #7a1a14;
+}
+
 .ecoute::before,
 .travaille::before {
   display: inline-block;
@@ -258,13 +317,13 @@ button:disabled {
   height: 10px;
   margin-right: 10px;
   border-radius: 50%;
-  background: var(--jaune);
+  background: #c62f26;
   content: "";
   animation: battement 1.2s ease-in-out infinite alternate;
 }
 
 .travaille::before {
-  background: #ffffff;
+  background: var(--bleu);
 }
 
 @keyframes battement {
@@ -273,42 +332,18 @@ button:disabled {
   }
 }
 
-.micro {
-  min-height: 52px;
-  padding: 0 22px;
-  background: var(--jaune);
-  color: var(--encre);
-}
-
-.micro:hover:enabled {
-  background: #ffe07a;
-}
-
-.micro.actif {
-  background: #c62f26;
-  color: #ffffff;
-}
-
-.micro.actif:hover {
-  background: #a9231b;
-}
-
-.micro:disabled,
-form button:disabled {
-  background: rgb(255 255 255 / 14%);
-  color: #c3d5e6;
-}
-
 form {
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
 form input {
-  flex: 1;
+  order: -1;
+  flex: 1 1 100%;
   min-width: 0;
-  padding: 0 14px;
-  background: var(--papier);
+  padding: 0 16px;
+  background: #f0f1f3;
   color: var(--encre);
 }
 
@@ -318,49 +353,35 @@ form input::placeholder {
 }
 
 form button {
-  background: var(--papier);
-  color: var(--bleu-nuit);
+  flex: 1;
 }
 
-form button:hover:enabled {
-  background: #e3edf6;
+.micro {
+  background: var(--encre);
+  color: #ffffff;
 }
 
-/* Une panne de la voix affiche ici toute la réponse : la zone défile */
-.alerte {
-  flex: 0 1 auto;
-  max-height: 45%;
-  padding: 12px 16px;
-  overflow-y: auto;
-  overflow-wrap: anywhere;
-  border-radius: var(--arrondi);
-  background: #fdecea;
-  color: #7a1a14;
+.micro:hover:enabled:not(.actif) {
+  background: #2d3a49;
 }
 
-.alerte:empty,
-.details:empty {
-  display: none;
+.micro.actif {
+  background: #c62f26;
 }
 
-/* Tests exécutés et sources, sous le code qu'ils concernent */
-
-.details {
-  display: flex;
-  flex: none;
-  flex-wrap: wrap;
-  gap: 12px 32px;
-  max-height: 38%;
-  padding: 14px 24px;
-  overflow-y: auto;
-  overflow-wrap: anywhere;
-  border-top: 1px solid var(--trait);
-  background: #f5f6f7;
+form button[type="submit"] {
+  background: var(--bleu);
+  color: #ffffff;
 }
 
-.details > * {
-  flex: 1 1 260px;
-  min-width: 0;
+form button[type="submit"]:hover:enabled {
+  background: var(--bleu-nuit);
+}
+
+form button:disabled,
+form button[type="submit"]:disabled {
+  background: #e4e6e9;
+  color: #6b747f;
 }
 
 summary {
@@ -369,8 +390,8 @@ summary {
 }
 
 .bilan {
-  float: right;
-  margin-left: 12px;
+  display: block;
+  padding-left: 18px;
   color: var(--echec);
 }
 
@@ -404,8 +425,8 @@ ul.tests {
 
 .details pre {
   margin: 8px 0 0;
-  overflow-x: auto;
   font-size: 0.8125rem;
+  white-space: pre-wrap;
 }
 
 .details section ul {
@@ -417,44 +438,38 @@ a {
   color: var(--bleu);
 }
 
-/* Écran étroit : le code, puis le professeur. La page défile */
+/* Écran étroit : le professeur, la question, puis le code. */
 @media (max-width: 860px) {
   .page {
-    display: block;
+    display: flex;
+    flex-direction: column;
     height: auto;
-  }
-
-  header {
-    padding: 14px 16px;
-  }
-
-  .barre {
-    padding: 6px 16px;
-  }
-
-  .feuille {
-    height: 44dvh;
-    min-height: 260px;
-  }
-
-  .tuteur {
     min-height: 100dvh;
-    padding: 0 16px 16px;
+    padding: 16px;
+    overflow: visible;
   }
 
   .avatar {
-    min-height: 300px;
-    margin: 0 -16px;
+    flex: none;
+    height: 300px;
+    margin: 0;
+  }
+
+  .codes {
+    flex-direction: column;
+  }
+
+  .feuille {
+    flex: none;
+    height: 300px;
+  }
+
+  .fenetre {
+    order: 1;
   }
 
   .details {
     max-height: none;
-    padding: 14px 16px;
-  }
-
-  .alerte {
-    flex: none;
-    max-height: 50dvh;
   }
 }
 
