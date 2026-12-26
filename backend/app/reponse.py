@@ -18,7 +18,7 @@ class FormatStrict(BaseModel):
 class Demande(FormatStrict):
     """Tâche 1 : ce que veut l'étudiant."""
 
-    intention: Literal["corriger", "expliquer", "question"]
+    intention: Literal["corriger", "expliquer", "question", "conversation"]
     sujet_python: bool
 
 
@@ -35,6 +35,12 @@ class PassageParle(FormatStrict):
     geste: Geste
     emotion: Emotion
     lignes: list[int]
+
+
+class Conversation(FormatStrict):
+    """Tâche 7 : une salutation ou une petite question du quotidien, sans code."""
+
+    passages: list[PassageParle]
 
 
 class ReponseLLM(FormatStrict):

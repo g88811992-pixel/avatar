@@ -3,7 +3,9 @@
 from typing import Literal, get_args
 
 # Chaque geste est une animation du même nom dans professeur.glb
-Geste = Literal["repos", "expliquer", "montrer", "reflechir", "feliciter", "rire"]
+Geste = Literal[
+    "repos", "expliquer", "montrer", "reflechir", "feliciter", "rire", "saluer"
+]
 
 # Expressions composées avec les formes du visage (voir frontend/src/useAvatar.ts)
 Emotion = Literal["neutre", "joie", "tristesse", "surprise"]
@@ -24,6 +26,8 @@ SENS_GESTES: dict[Geste, str] = {
     "félicite l'étudiant",
     "rire": "rire avec l'étudiant. Pour toute phrase qui raconte une plaisanterie, "
     "jamais à propos d'une erreur",
+    "saluer": "agiter la main. Seulement pour dire bonjour, bonsoir ou au revoir à "
+    "l'étudiant",
     "repos": "rester calme, les bras baissés. Pour une phrase très courte ou une "
     "mauvaise nouvelle",
 }

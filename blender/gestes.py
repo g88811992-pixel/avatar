@@ -1,4 +1,4 @@
-"""Donne au professeur 6 gestes enregistrés sur de vraies personnes.
+"""Donne au professeur 7 gestes enregistrés sur de vraies personnes.
 
 Les mouvements viennent de Microsoft Rocketbox (licence MIT) :
 https://github.com/microsoft/Microsoft-Rocketbox
@@ -8,6 +8,7 @@ Le bassin, les jambes, le buste et les épaules bougent eux aussi : sans eux, le
 bras semblent accrochés à une statue.
 """
 
+from math import pi, radians, sin
 from pathlib import Path
 
 import bpy
@@ -38,11 +39,27 @@ GESTES = {
         ("f_claphands_01", 1, 120),
     ],
     "rire": [("f_gestic_laugh_low", 1, 180)],
+    # Le bras se lève, la main s'agite, puis le bras redescend
+    "saluer": [("m_wave_01", 5, 80)],
 }
 
 # Part gardée des mouvements de la tête. L'actrice regarde longtemps ailleurs :
 # le professeur, lui, doit surtout regarder l'étudiant
-TETE = {"expliquer": 0.6, "montrer": 0.25, "reflechir": 0.8, "feliciter": 0.6}
+TETE = {
+    "expliquer": 0.6,
+    "montrer": 0.25,
+    "reflechir": 0.8,
+    "feliciter": 0.6,
+    "saluer": 0.6,
+}
+
+# L'acteur salue de loin, le bras au-dessus de la tête : la main sortait de l'image. Le professeur salue de près, le coude bas. Direction du haut de son bras
+# droit, et part du chemin parcourue vers elle quand l'acteur lève le bras
+COUDE_BAS = Vector((-0.55, -0.25, -0.86)).normalized()
+PART_COUDE = 0.85
+# L'acteur garde la main immobile : on ajoute deux allers-retours par seconde
+BALANCEMENT = radians(14)
+BALANCEMENTS_PAR_SECONDE = 2
 
 # Os du professeur, puis os de Rocketbox. Ils reproduisent le même écart que
 # l'actrice par rapport à sa pose neutre
@@ -174,6 +191,18 @@ def plier(
     return pli.normalized(), (vers * distance - pli).normalized()
 
 
+def hauteur_bras(haut: Vector) -> float:
+    """0 : bras le long du corps, 1 : bras à l'horizontale ou plus haut."""
+    leve = min(max(haut.z + 0.9, 0) / 0.9, 1)
+    return leve * leve * (3 - 2 * leve)
+
+
+def balancement(image: int) -> float:
+    """Angle de la main qui salue, à cette image."""
+    secondes = image / IMAGES_PAR_SECONDE
+    return BALANCEMENT * sin(2 * pi * BALANCEMENTS_PAR_SECONDE * secondes)
+
+
 class Acteur:
     """Le professeur : traduit une image de Rocketbox en poses de ses propres os."""
 
@@ -247,16 +276,28 @@ class Acteur:
         cible = libre.lerp(doigts - (bout - main) * (paume / paume_actrice), part)
         return plier(epaule, cible, epaule + haut * l_haut, l_haut, l_avant)
 
-    def _bras(self, mouvement, os, cote: str, axes: dict[str, Matrix]) -> None:
+    def _bras(
+        self, mouvement, os, cote: str, axes: dict[str, Matrix], salut: float | None
+    ) -> None:
         nom = "Left" if cote == "L" else "Right"
         sens = 1 if cote == "L" else -1
         haut, avant, _ = segments(os, cote)
-        haut, avant = self._pres_du_visage(os, cote, haut, avant, axes)
+        main = repere_main(os, cote)
+        if salut is None:
+            haut, avant = self._pres_du_visage(os, cote, haut, avant, axes)
         # Le coude plie autour de Z, dans un sens opposé à gauche et à droite
         bras = os[f"{cote} UpperArm"].to_3x3()
-        charniere = bras @ mouvement.charnieres[cote] * sens
+        charniere = bras @ mouvement.charnieres[cote]
+        if salut is not None and cote == "R":
+            # Le coude descend, puis l'avant-bras et la main se balancent ensemble
+            leve = hauteur_bras(haut)
+            balance = Matrix.Rotation(salut * leve, 3, "Y")
+            avant, main = balance @ avant, balance @ main
+            haut = haut.lerp(COUDE_BAS, PART_COUDE * leve).normalized()
+            charniere = charniere.lerp(haut.cross(avant).normalized(), leve)
+        charniere *= sens
         axes[f"{nom}Arm"] = _repere(haut, charniere)
-        axes[f"{nom}Hand"] = repere_main(os, cote)
+        axes[f"{nom}Hand"] = main
         # L'avant-bras prend la moitié de la rotation du poignet
         coude = _repere(avant, charniere)
         poignet = _repere(avant, axes[f"{nom}Hand"].col[2])
@@ -301,9 +342,12 @@ class Acteur:
             axes[pouce] = place @ ecart @ local
 
     def pose(
-        self, mouvement: Mouvement, image: int, tete: float
+        self, mouvement: Mouvement, image: int, tete: float, salut: float | None
     ) -> tuple[Vector, dict[str, Quaternion]]:
-        """Déplacement du bassin et rotation locale de chaque os pour cette image."""
+        """Déplacement du bassin et rotation locale de chaque os pour cette image.
+
+        « salut » est l'angle de la main qui s'agite, ou None pour un autre geste.
+        """
         os = mouvement.lire(image)
         neutre = mouvement.reference
         self.recul = os["Pelvis"].translation - neutre["Pelvis"].translation
@@ -318,7 +362,7 @@ class Acteur:
             axes[nom] = ecart @ self.repos[nom]
         doigts: dict[str, Quaternion] = {}
         for cote in "LR":
-            self._bras(mouvement, os, cote, axes)
+            self._bras(mouvement, os, cote, axes, salut)
             self._pouce(mouvement, os, cote, axes)
             doigts |= self._doigts(os, cote)
 
@@ -351,7 +395,12 @@ def creer_tout(armature, dossier: Path) -> None:
         mouvement = Mouvement(dossier / f"{fichier}.max.fbx")
         bpy.context.scene.render.fps = IMAGES_PAR_SECONDE
         poses = [
-            acteur.pose(mouvement, image, TETE.get(geste, 1))
+            acteur.pose(
+                mouvement,
+                image,
+                TETE.get(geste, 1),
+                balancement(image) if geste == "saluer" else None,
+            )
             for image in range(premiere, derniere + 1)
         ]
         mouvement.effacer()
