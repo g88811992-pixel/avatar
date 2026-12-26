@@ -4,7 +4,7 @@ import { IconeImage, IconeMicro, IconeRaccrocher } from "./Icones";
 import { lireCode } from "./image";
 import type { MessageReponse, MessageServeur, PassageParle } from "./messages";
 import { Reponse } from "./Reponse";
-import { useAvatar } from "./useAvatar";
+import { CHARGEMENT, useAvatar } from "./useAvatar";
 import { useMicro } from "./useMicro";
 import { useServeur } from "./useServeur";
 
@@ -33,7 +33,10 @@ export function App() {
 
   // Le son arrive après la réponse : il y retrouve son geste et son émotion
   const passages = useRef<PassageParle[]>([]);
-  const { avatar, cadre, chargement } = useAvatar();
+  const { avatar, cadre, chargement, sonBloque } = useAvatar();
+  // Vrai jusqu'à la première question : seul l'accueil peut être en cours
+  const [debut, setDebut] = useState(true);
+  const accueilDemande = useRef(false);
   // Vrai de l'envoi d'une question jusqu'au dernier message du serveur
   const occupe = useRef(false);
   // Question comprise au micro : l'étudiant voit si un mot a été mal entendu
@@ -83,11 +86,20 @@ export function App() {
     setEtape("");
   }, [connecte]);
 
+  useEffect(() => {
+    // Une seule fois par page ouverte, même si la connexion se coupe
+    if (!connecte || chargement === CHARGEMENT || accueilDemande.current) return;
+    if (!debut || !envoyer({ type: "accueil" })) return;
+    accueilDemande.current = true;
+    avatar.autoriser();
+  }, [connecte, chargement, debut, envoyer, avatar]);
+
   // Un appel : le micro reste ouvert de la première question jusqu'à « Raccrocher »
   const appeler = () => {
     setErreur("");
     // Une réponse terminée mais encore lue s'arrête : l'étudiant prend la parole
-    if (occupe.current) avatar.reveiller();
+    // L'accueil, lui, va jusqu'au bout : le micro écoute juste après
+    if (occupe.current || debut) avatar.reveiller();
     else avatar.couper();
     void micro.ouvrir();
   };
@@ -104,6 +116,7 @@ export function App() {
     avatar.couper();
     if (!envoyer({ type: "question", question: texte, code })) return false;
     occupe.current = true;
+    setDebut(false);
     setReponse(null);
     setErreur("");
     setCodeModifie(false);
@@ -151,6 +164,8 @@ export function App() {
   else if (micro.actif) {
     situation = ecoute ? "Je vous écoute, parlez…" : "L'avatar vous répond…";
   }
+  // Le son peut être bloqué par le navigateur : l'accueil est donc aussi écrit
+  else if (debut && reponse) situation = reponse.passages[0].dit;
   const tourEtudiant = micro.actif && ecoute && !etape;
 
   return (
@@ -234,6 +249,9 @@ export function App() {
             <p className={tourEtudiant ? "ecoute" : etape ? "travaille" : undefined}>
               {situation}
             </p>
+            {debut && reponse && sonBloque && (
+              <p className="entendu">Cliquez dans la page pour m'entendre.</p>
+            )}
             {entendu && <p className="entendu">Vous avez dit : « {entendu} »</p>}
           </div>
           <form onSubmit={soumettre}>

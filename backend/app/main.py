@@ -17,6 +17,7 @@ from app.llm import ErreurLLM
 from app.messages import (
     TAILLE_MAX_CODE,
     TAILLE_MAX_QUESTION,
+    MessageAccueil,
     MessageAccuse,
     MessageAudio,
     MessageCodeImage,
@@ -37,7 +38,10 @@ journal = logging.getLogger("uvicorn.error")
 
 # Le champ « type » dit quel message le navigateur envoie
 DEMANDES = TypeAdapter(
-    Annotated[MessageQuestion | MessageRaccrocher, Field(discriminator="type")]
+    Annotated[
+        MessageQuestion | MessageRaccrocher | MessageAccueil,
+        Field(discriminator="type"),
+    ]
 )
 
 
@@ -110,7 +114,7 @@ async def lire_une_image(requete: Request) -> MessageCodeImage:
 
 def lire_demande(
     texte: str,
-) -> MessageQuestion | MessageRaccrocher | MessageErreur:
+) -> MessageQuestion | MessageRaccrocher | MessageAccueil | MessageErreur:
     """Vérifie un message reçu avant de l'utiliser."""
     try:
         return DEMANDES.validate_json(texte)
@@ -261,6 +265,10 @@ async def websocket(ws: WebSocket, conversation: UUID | None = None) -> None:
                 await envoyer(ws, MessageFini())
             elif isinstance(demande, MessageRaccrocher):
                 ecoute = Ecoute()
+            elif isinstance(demande, MessageAccueil):
+                accueil = MessageReponse(passages=[agent.ACCUEIL])
+                await envoyer(ws, accueil)
+                await parler(ws, accueil, 0)
             else:
                 # Un mot entendu juste avant la question n'en fait plus partie
                 ecoute = Ecoute()

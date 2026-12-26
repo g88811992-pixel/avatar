@@ -3,8 +3,10 @@
 from datetime import datetime
 
 import pytest
+from fastapi.testclient import TestClient
 
-from app import agent
+from app import agent, main
+from app.llm import charger_prompt
 from app.messages import MessageReponse
 from app.reponse import PassageParle
 from tests.test_etape5 import (  # noqa: F401
@@ -68,3 +70,17 @@ def test_vraie_question_python_inchangee(faux_groq):  # noqa: F811
 def test_la_main_ne_s_agite_que_pour_un_salut(dit, attendu):
     passage = PassageParle(dit=dit, geste="saluer", emotion="joie", lignes=[])
     assert agent._accorder_geste(passage, False).geste == attendu
+
+
+def test_accueil_a_l_ouverture_de_la_page(monkeypatch):
+    monkeypatch.setattr(main, "synthetiser", lambda texte: (b"son", [], 22050))
+    monkeypatch.setattr(main, "depuis_son", lambda son: [])
+    with TestClient(main.app).websocket_connect("/ws") as ws:
+        ws.send_text('{"type": "accueil"}')
+        reponse, *sons = [ws.receive_json() for _ in range(4)]
+    phrase = "Bonjour ! Je suis votre tuteur Python. Comment puis-je vous aider ?"
+    assert reponse["passages"][0]["dit"] == phrase
+    assert reponse["passages"][0]["geste"] == "saluer"
+    assert [son["type"] for son in sons] == ["audio"] * 3
+    # Le prompt cite la même phrase : sinon, l'avatar se présenterait deux fois
+    assert phrase in charger_prompt("7_converser")

@@ -54,11 +54,11 @@ SALUT = re.compile(
     re.IGNORECASE,
 )
 
-HORS_SUJET = PassageParle(
-    dit="Je suis un tuteur Python, je ne peux pas t'aider sur ce sujet. "
-    "Pose-moi une question sur Python ou sur ton programme.",
-    geste="expliquer",
-    emotion="neutre",
+# Dit à l'ouverture de la page. Le prompt 7_converser.md cite cette phrase
+ACCUEIL = PassageParle(
+    dit="Bonjour ! Je suis votre tuteur Python. Comment puis-je vous aider ?",
+    geste="saluer",
+    emotion="joie",
     lignes=[],
 )
 
@@ -94,12 +94,11 @@ def _parcours(
         modele=MODELE_RAPIDE,
         jetons_max=600,
     )
-    if comprise.intention == "conversation":
+    conversation = comprise.intention == "conversation"
+    if conversation or not comprise.sujet_python:
         yield MessageEtape(texte="Je te réponds…")
-        yield _converser(demande.question, historique)
-        return
-    if not comprise.sujet_python:
-        yield MessageReponse(passages=[HORS_SUJET])
+        situation = "conversation" if conversation else "hors sujet"
+        yield _converser(demande.question, historique, situation)
         return
 
     # Sans code, il n'y a rien à corriger : le LLM demandera de le coller
@@ -131,11 +130,12 @@ def _moment(maintenant: datetime) -> str:
     return f"{date}, {maintenant.hour} h {maintenant.minute:02}"
 
 
-def _converser(question: str, historique: str) -> MessageReponse:
-    """Répond à « bonjour », « au revoir » ou « ça va ? », sans outil ni code."""
+def _converser(question: str, historique: str, situation: str) -> MessageReponse:
+    """Répond à « bonjour » ou « merci », ou ramène vers Python, sans outil ni code."""
     reponse = demander_json(
         "7_converser",
         _bloc_historique(historique)
+        + f"Situation : {situation}\n\n"
         + bloc("moment", _moment(datetime.now()))
         + "\n\n"
         + bloc("question", question),

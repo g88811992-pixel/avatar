@@ -252,10 +252,15 @@ def test_cas_2_exemple_teste(faux_groq, faux_outils):
 
 
 def test_hors_sujet(faux_groq):
-    requetes = faux_groq(reponse_json(intention="question", sujet_python=False))
+    passage = {"dit": "Parlons de Python !", "geste": "expliquer", "emotion": "joie"}
+    requetes = faux_groq(
+        reponse_json(intention="question", sujet_python=False),
+        reponse_json(passages=[passage | {"lignes": []}]),
+    )
     reponse = jouer("Quelle est la capitale de la France ?")[-1]
-    assert "tuteur Python" in reponse.passages[0].dit
-    assert len(requetes) == 1
+    assert reponse.passages[0].dit == "Parlons de Python !"
+    assert reponse.code is None and len(requetes) == 2
+    assert "Situation : hors sujet" in requetes[1]["messages"][1]["content"]
 
 
 def test_geste_inconnu_refuse(faux_groq):

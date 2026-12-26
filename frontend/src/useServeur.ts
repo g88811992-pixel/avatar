@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { MessageQuestion, MessageRaccrocher, MessageServeur } from "./messages";
+import type {
+  MessageAccueil,
+  MessageQuestion,
+  MessageRaccrocher,
+  MessageServeur,
+} from "./messages";
 
 const DELAI_RECONNEXION_MS = 2000;
 
@@ -50,7 +55,9 @@ export function useServeur(surMessage: (message: MessageServeur) => void) {
 
   /** Retourne false si la connexion est fermée : rien n'a été envoyé. */
   const envoyer = useCallback(
-    (message: MessageQuestion | MessageRaccrocher | ArrayBuffer): boolean => {
+    (
+      message: MessageQuestion | MessageRaccrocher | MessageAccueil | ArrayBuffer,
+    ): boolean => {
       if (socket.current?.readyState !== WebSocket.OPEN) return false;
       // Le son du micro part tel quel, en binaire
       socket.current.send(

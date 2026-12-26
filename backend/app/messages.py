@@ -33,6 +33,14 @@ class MessageQuestion(BaseModel):
     code: Annotated[str, StringConstraints(max_length=TAILLE_MAX_CODE)] = ""
 
 
+class MessageAccueil(BaseModel):
+    """La page vient de s'ouvrir : l'avatar souhaite la bienvenue."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["accueil"]
+
+
 class MessageRaccrocher(BaseModel):
     """Fin de l'appel : une phrase commencée au micro est oubliée."""
 
