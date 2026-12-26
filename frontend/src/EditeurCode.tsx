@@ -61,8 +61,11 @@ export function EditeurCode({
       options={{
         ariaLabel: titre,
         automaticLayout: true,
-        fontSize: 14,
+        fontSize: 15,
+        lineHeight: 24,
+        hideCursorInOverviewRuler: true,
         minimap: { enabled: false },
+        padding: { top: 12, bottom: 12 },
         readOnly: !surChangement,
         scrollBeyondLastLine: false,
         tabSize: 4,

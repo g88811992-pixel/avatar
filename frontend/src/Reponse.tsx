@@ -2,11 +2,33 @@ import type { MessageReponse, ResultatTests } from "./messages";
 
 const SYMBOLES = { reussi: "✓", echec: "✗", erreur: "✗", ignore: "–" };
 
+const SANS_TEST: Record<ResultatTests["statut"], string> = {
+  reussi: "Réussi",
+  echec: "Échec",
+  aucun_test: "Aucun test",
+  delai_depasse: "Trop long",
+  memoire_depassee: "Mémoire dépassée",
+  interrompu: "Interrompu",
+  non_execute: "Non exécuté",
+};
+
+/** Le résultat en deux ou trois mots, lisible sans ouvrir le détail. */
+function bilan({ statut, tests }: ResultatTests): string {
+  if (tests.length === 0 || (statut !== "reussi" && statut !== "echec")) {
+    return SANS_TEST[statut];
+  }
+  const reussis = tests.filter((test) => test.statut === "reussi").length;
+  return `${reussis} sur ${tests.length} réussi${reussis > 1 ? "s" : ""}`;
+}
+
 /** Détail d'une exécution réelle de pytest. */
 function Tests({ titre, resultat }: { titre: string; resultat: ResultatTests }) {
   return (
     <details>
-      <summary>{titre}</summary>
+      <summary>
+        {titre}
+        <span className={`bilan ${resultat.statut}`}>{bilan(resultat)}</span>
+      </summary>
       {resultat.raison && <p>{resultat.raison}</p>}
       <ul className="tests">
         {resultat.tests.map((test, i) => (
@@ -31,7 +53,7 @@ export function Reponse({ reponse }: { reponse: MessageReponse }) {
         <Tests titre="Tests sur le code proposé" resultat={reponse.tests_apres} />
       )}
       {reponse.sources.length > 0 && (
-        <>
+        <section>
           <h2>Sources</h2>
           <ul>
             {reponse.sources.map((source) => (
@@ -42,7 +64,7 @@ export function Reponse({ reponse }: { reponse: MessageReponse }) {
               </li>
             ))}
           </ul>
-        </>
+        </section>
       )}
     </>
   );

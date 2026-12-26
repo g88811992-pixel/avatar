@@ -1,104 +1,67 @@
+/* Police Figtree, licence libre OFL (voir polices/LICENCE-FIGTREE.txt) */
+@font-face {
+  font-family: "Figtree";
+  src: url("./polices/figtree.woff2") format("woff2");
+  font-weight: 300 900;
+  font-display: swap;
+}
+
+/* Le bleu et le jaune sont ceux de Python */
 :root {
-  color-scheme: dark;
-  font-family: "Segoe UI", system-ui, sans-serif;
-  background: #16181d;
-  color: #e8eaed;
+  --papier: #ffffff;
+  --encre: #17202b;
+  --encre-douce: #59636f;
+  --trait: #dfe2e6;
+  --bleu: #1f5f99;
+  --bleu-nuit: #123f69;
+  --jaune: #ffd43b;
+  --reussi: #17703c;
+  --echec: #b3261e;
+  --ombre: 0 24px 60px rgb(23 32 43 / 30%), 0 4px 12px rgb(23 32 43 / 16%);
+  --arrondi: 10px;
+
+  color-scheme: light;
+  font-family: "Figtree", "Segoe UI", system-ui, sans-serif;
+  line-height: 1.45;
+  background: var(--papier);
+  color: var(--encre);
 }
 
 * {
   box-sizing: border-box;
 }
 
-body {
+body,
+h1,
+h2,
+p,
+ul {
   margin: 0;
 }
 
+/* Une seule scène : le professeur debout, le code dans une fenêtre à côté de lui */
 .page {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  height: 100dvh;
-  padding: 16px;
-}
-
-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-h1 {
-  margin: 0;
-  font-size: 1.25rem;
-}
-
-h2 {
-  margin: 0;
-  font-size: 1rem;
-}
-
-a {
-  color: #8ab4f8;
-}
-
-.etat {
-  color: #ff9d8a;
-}
-
-.etat.connecte {
-  color: #7fd99a;
-}
-
-main {
+  position: relative;
   display: grid;
-  flex: 1;
-  grid-template-columns: 3fr 2fr;
-  gap: 12px;
-  min-height: 0;
-}
-
-.codes {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-  min-height: 0;
-}
-
-.barre {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  color: #a5abb8;
-}
-
-.codes .editeur {
-  flex: 1;
-  min-height: 0;
-}
-
-/* Lignes désignées par le tuteur dans le code de l'étudiant */
-.ligne-en-cause {
-  background: rgb(255 120 90 / 25%);
-}
-
-.marge-en-cause {
-  width: 4px !important;
-  background: #ff785a;
-}
-
-.editeur,
-.avatar,
-.reponse {
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1.75fr) minmax(340px, 1fr);
+  gap: 16px 28px;
+  height: 100dvh;
+  padding: 20px 28px 24px;
   overflow: hidden;
-  border: 1px solid #3a3f4b;
-  border-radius: 8px;
+  background: radial-gradient(
+    circle at 82% 36%,
+    #d3e0e2 0,
+    #a3bbc0 36%,
+    #7b999f 82%
+  );
 }
 
-.tuteur {
+/* À droite : le professeur, puis la question juste sous lui */
+.cote {
   display: flex;
+  grid-row: 1 / -1;
+  grid-column: 2;
   flex-direction: column;
-  gap: 12px;
   min-width: 0;
   min-height: 0;
 }
@@ -106,8 +69,8 @@ main {
 .avatar {
   position: relative;
   flex: 1;
-  min-height: 45%;
-  color: #a5abb8;
+  min-height: 200px;
+  margin: -20px -28px 0;
 }
 
 .scene {
@@ -115,44 +78,335 @@ main {
   inset: 0;
 }
 
-.avatar p {
+.chargement {
   position: absolute;
-  inset: auto 12px 12px;
-  margin: 0;
+  inset: 45% 20px auto;
   text-align: center;
 }
 
-.reponse {
-  padding: 12px;
-  overflow-y: auto;
-  overflow-wrap: anywhere;
+header {
+  position: relative;
+  display: flex;
+  grid-column: 1;
+  align-items: center;
+  gap: 16px;
 }
 
-/* Rien à montrer : l'avatar prend toute la place */
-.reponse:empty {
+h1 {
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+h2 {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.etat {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  border-radius: 99px;
+  background: var(--papier);
+  color: var(--echec);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.etat::before {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  content: "";
+}
+
+.etat.connecte {
+  color: var(--reussi);
+}
+
+/* Fenêtre de code */
+
+.fenetre {
+  position: relative;
+  display: flex;
+  grid-column: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #1e1e1e;
+  box-shadow: var(--ombre);
+  color: #e4e6e9;
+  color-scheme: dark;
+}
+
+.codes {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.feuille {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.proposee {
+  border-left: 1px solid #3c3c3c;
+}
+
+.barre {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: 4px 8px 4px 20px;
+  background: #252526;
+}
+
+.avis {
+  padding: 8px 20px;
+  background: #2d2d30;
+  color: #c9cdd3;
+  font-size: 0.875rem;
+}
+
+.avis:empty,
+.alerte:empty,
+.details:empty {
   display: none;
 }
 
-.reponse > p {
-  margin: 0 0 10px;
+.editeur {
+  flex: 1;
+  min-height: 0;
 }
 
-.reponse ul {
-  margin: 6px 0;
-  padding-left: 20px;
+.ligne-en-cause {
+  background: rgb(255 212 59 / 20%);
 }
 
-.reponse details {
-  margin-bottom: 10px;
+.marge-en-cause {
+  width: 4px !important;
+  background: var(--jaune);
 }
 
-.reponse pre {
-  overflow-x: auto;
-  font-size: 0.8rem;
+.details {
+  --reussi: #6fcf97;
+  --echec: #ff8f85;
+  --encre-douce: #b4b9c0;
+  --bleu: #7ab8f0;
+
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+  max-height: 42%;
+  padding: 14px 20px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  border-top: 1px solid #3c3c3c;
+  background: #252526;
+  font-size: 0.9375rem;
 }
 
-.etape {
-  color: #a5abb8;
+.details > * {
+  flex: 1 1 210px;
+  min-width: 0;
+}
+
+/* Boutons et question */
+
+button,
+form input {
+  min-height: 48px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  font: inherit;
+}
+
+button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 20px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+:focus-visible {
+  outline: 3px solid var(--bleu);
+  outline-offset: 2px;
+}
+
+.fenetre :focus-visible {
+  outline-color: var(--jaune);
+  outline-offset: -3px;
+}
+
+.discret {
+  min-height: 44px;
+  padding: 0 12px;
+  background: transparent;
+  color: inherit;
+  font-size: 0.9375rem;
+}
+
+.discret:hover:enabled {
+  background: #37373a;
+}
+
+.discret:disabled {
+  color: #9da3ab;
+}
+
+/* La question, sous le professeur */
+.pupitre {
+  position: relative;
+  flex: none;
+  padding: 14px 16px 16px;
+  border-radius: 18px;
+  background: var(--papier);
+  box-shadow: var(--ombre);
+}
+
+.situation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+  max-height: 4.4em;
+  margin: 0 4px 10px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.entendu {
+  color: var(--encre-douce);
+  font-weight: 400;
+}
+
+.alerte {
+  max-height: 34dvh;
+  margin-bottom: 12px;
+  padding: 12px 16px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  border-radius: 12px;
+  background: #fdecea;
+  color: #7a1a14;
+}
+
+.ecoute::before,
+.travaille::before {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 10px;
+  border-radius: 50%;
+  background: #c62f26;
+  content: "";
+  animation: battement 1.2s ease-in-out infinite alternate;
+}
+
+.travaille::before {
+  background: var(--bleu);
+}
+
+@keyframes battement {
+  from {
+    transform: scale(0.6);
+  }
+}
+
+form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+form input {
+  order: -1;
+  flex: 1 1 100%;
+  min-width: 0;
+  padding: 0 16px;
+  background: #f0f1f3;
+  color: var(--encre);
+}
+
+form input::placeholder {
+  color: var(--encre-douce);
+  opacity: 1;
+}
+
+form button {
+  flex: 1;
+}
+
+.micro {
+  background: var(--encre);
+  color: #ffffff;
+}
+
+.micro:hover:enabled:not(.actif) {
+  background: #2d3a49;
+}
+
+.micro.actif {
+  background: #c62f26;
+}
+
+form button[type="submit"] {
+  background: var(--bleu);
+  color: #ffffff;
+}
+
+form button[type="submit"]:hover:enabled {
+  background: var(--bleu-nuit);
+}
+
+form button:disabled,
+form button[type="submit"]:disabled {
+  background: #e4e6e9;
+  color: #6b747f;
+}
+
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.bilan {
+  display: block;
+  padding-left: 18px;
+  color: var(--echec);
+}
+
+.bilan.reussi {
+  color: var(--reussi);
+}
+
+.bilan.aucun_test,
+.bilan.non_execute {
+  color: var(--encre-douce);
+}
+
+details p,
+ul.tests {
+  margin-top: 8px;
 }
 
 ul.tests {
@@ -161,54 +415,67 @@ ul.tests {
 }
 
 .tests .reussi {
-  color: #7fd99a;
+  color: var(--reussi);
 }
 
 .tests .echec,
 .tests .erreur {
-  color: #ff9d8a;
+  color: var(--echec);
 }
 
-.reponse.erreur {
-  border-color: #ff9d8a;
+.details pre {
+  margin: 8px 0 0;
+  font-size: 0.8125rem;
+  white-space: pre-wrap;
 }
 
-form {
-  display: flex;
-  gap: 8px;
+.details section ul {
+  margin-top: 6px;
+  padding-left: 18px;
 }
 
-input,
-button {
-  padding: 10px 14px;
-  border: 1px solid #3a3f4b;
-  border-radius: 8px;
-  background: #22262e;
-  color: inherit;
-  font: inherit;
+a {
+  color: var(--bleu);
 }
 
-input {
-  flex: 1;
-  min-width: 0;
+/* Écran étroit : le professeur, la question, puis le code. */
+@media (max-width: 860px) {
+  .page {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    min-height: 100dvh;
+    padding: 16px;
+    overflow: visible;
+  }
+
+  .avatar {
+    flex: none;
+    height: 300px;
+    margin: 0;
+  }
+
+  .codes {
+    flex-direction: column;
+  }
+
+  .feuille {
+    flex: none;
+    height: 300px;
+  }
+
+  .fenetre {
+    order: 1;
+  }
+
+  .details {
+    max-height: none;
+  }
 }
 
-button[type="submit"] {
-  background: #2f6fdb;
-}
-
-.micro.actif {
-  background: #c0392b;
-}
-
-button:disabled {
-  opacity: 0.5;
-}
-
-/* Écran étroit : l'éditeur passe au-dessus du tuteur */
-@media (max-width: 760px) {
-  main {
-    grid-template-columns: 1fr;
-    grid-template-rows: 1fr 1fr;
+@media (prefers-reduced-motion: reduce) {
+  .ecoute::before,
+  .travaille::before {
+    animation: none;
   }
 }
