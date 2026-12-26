@@ -7,6 +7,7 @@ Usage en ligne de commande, avec ou sans fichier Python :
 import re
 import sys
 from collections.abc import Iterator
+from datetime import datetime
 from pathlib import Path
 
 from app.execution_tests import ResultatTests, executer_tests
@@ -34,11 +35,24 @@ from app.outils import (
     ecrire_tests,
     numeroter,
 )
-from app.reponse import Demande, PassageParle, ReponseLLM
+from app.reponse import Conversation, Demande, PassageParle, ReponseLLM
 
 # Empêche le LLM d'appeler des outils sans fin
 NB_MAX_APPELS = 7
 NB_MAX_RECHERCHES = 2
+
+JOURS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
+MOIS = (
+    "janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août",
+    "septembre", "octobre", "novembre", "décembre",
+)
+
+# Mots qui vont avec le salut de la main
+SALUT = re.compile(
+    r"\b(bonjour|bonsoir|salut|coucou|bienvenue|au revoir|adieu|à (très )?bientôt"
+    r"|à demain|à plus|à la prochaine|bonne (journée|soirée|nuit|fin))\b",
+    re.IGNORECASE,
+)
 
 HORS_SUJET = PassageParle(
     dit="Je suis un tuteur Python, je ne peux pas t'aider sur ce sujet. "
@@ -80,6 +94,10 @@ def _parcours(
         modele=MODELE_RAPIDE,
         jetons_max=600,
     )
+    if comprise.intention == "conversation":
+        yield MessageEtape(texte="Je te réponds…")
+        yield _converser(demande.question, historique)
+        return
     if not comprise.sujet_python:
         yield MessageReponse(passages=[HORS_SUJET])
         return
@@ -104,6 +122,31 @@ def _parcours(
             tests_apres = executer_tests(reponse.code, enquete.tests)
 
     yield _conclure(enquete, _assembler(enquete, reponse), tests_apres)
+
+
+def _moment(maintenant: datetime) -> str:
+    """Date et heure en toutes lettres : le LLM ne les connaît pas."""
+    jour, mois = JOURS[maintenant.weekday()], MOIS[maintenant.month - 1]
+    date = f"{jour} {maintenant.day} {mois} {maintenant.year}"
+    return f"{date}, {maintenant.hour} h {maintenant.minute:02}"
+
+
+def _converser(question: str, historique: str) -> MessageReponse:
+    """Répond à « bonjour », « au revoir » ou « ça va ? », sans outil ni code."""
+    reponse = demander_json(
+        "7_converser",
+        _bloc_historique(historique)
+        + bloc("moment", _moment(datetime.now()))
+        + "\n\n"
+        + bloc("question", question),
+        Conversation,
+        # Le petit modèle suffit et répond plus vite
+        modele=MODELE_RAPIDE,
+        jetons_max=800,
+    )
+    complete = ReponseLLM(passages=reponse.passages, code=None, sources=[])
+    message = _assembler(Enquete(question, "", historique), complete)
+    return message.model_copy(update={"definitive": True})
 
 
 def _bloc_historique(historique: str) -> str:
@@ -273,6 +316,8 @@ def _accorder_geste(passage: PassageParle, code_affiche: bool) -> PassageParle:
         geste = "expliquer"  # rien à montrer dans l'éditeur
     if geste == "rire" and passage.lignes:
         geste = "expliquer"  # on ne rit pas du code de l'étudiant
+    if geste == "saluer" and not SALUT.search(passage.dit):
+        geste = "expliquer"  # la main ne s'agite que pour un vrai salut
     if geste == "expliquer" and passage.dit.rstrip(" »\"").endswith("?"):
         geste = "reflechir"  # une question posée à l'étudiant l'invite à chercher
     if geste in ("feliciter", "rire") and emotion == "tristesse":
