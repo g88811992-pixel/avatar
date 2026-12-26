@@ -6,6 +6,11 @@ export interface MessageQuestion {
   code: string;
 }
 
+/** La page vient de s'ouvrir : l'avatar souhaite la bienvenue. */
+export interface MessageAccueil {
+  type: "accueil";
+}
+
 /** Fin de l'appel : une phrase commencée au micro est oubliée. */
 export interface MessageRaccrocher {
   type: "raccrocher";

@@ -4,6 +4,7 @@ import { adoucir, Gestuelle, mesurerVoix } from "./gestes";
 import type { FormeLevres, MessageAudio, PassageParle } from "./messages";
 import { Regard } from "./regard";
 
+export const CHARGEMENT = "Chargement de l'avatar…";
 const PERSONNAGE = "/avatar/professeur.glb";
 
 // Émotion du backend, puis humeur de TalkingHead
@@ -176,7 +177,7 @@ class Avatar {
       this.tete = tete;
       surEtat("");
     };
-    surEtat("Chargement de l'avatar…");
+    surEtat(CHARGEMENT);
     ouvrir().catch((erreur) => {
       if (retire) return;
       console.error("Avatar illisible", erreur);
@@ -190,6 +191,14 @@ class Avatar {
       tete?.dispose();
       cadre.replaceChildren();
     };
+  }
+
+  /** Prévient quand le navigateur bloque ou autorise le son. */
+  suivreSon(surBlocage: (bloque: boolean) => void): () => void {
+    const prevenir = () => surBlocage(this.contexte.state !== "running");
+    prevenir();
+    this.contexte.addEventListener("statechange", prevenir);
+    return () => this.contexte.removeEventListener("statechange", prevenir);
   }
 
   /** À appeler pendant un clic : le navigateur en exige un pour autoriser le son. */
@@ -366,9 +375,21 @@ class Avatar {
 export function useAvatar() {
   const avatar = useMemo(() => new Avatar(), []);
   const cadre = useRef<HTMLDivElement>(null);
-  const [chargement, setChargement] = useState("");
+  const [chargement, setChargement] = useState(CHARGEMENT);
+  const [sonBloque, setSonBloque] = useState(true);
 
   useEffect(() => avatar.charger(cadre.current!, setChargement), [avatar]);
 
-  return { avatar, cadre, chargement };
+  useEffect(() => avatar.suivreSon(setSonBloque), [avatar]);
+
+  // Le navigateur n'autorise le son qu'après un premier geste dans la page. Une
+  // phrase déjà reçue attend sur l'horloge du son, puis part à cet instant
+  useEffect(() => {
+    const gestes = ["pointerdown", "click", "keydown"];
+    const reveiller = () => avatar.reveiller();
+    gestes.forEach((g) => window.addEventListener(g, reveiller, { once: true }));
+    return () => gestes.forEach((g) => window.removeEventListener(g, reveiller));
+  }, [avatar]);
+
+  return { avatar, cadre, chargement, sonBloque };
 }
