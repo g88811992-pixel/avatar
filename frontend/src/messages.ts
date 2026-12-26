@@ -13,7 +13,14 @@ export interface MessageRaccrocher {
 
 export interface PassageParle {
   dit: string;
-  geste: "repos" | "expliquer" | "montrer" | "reflechir" | "feliciter" | "rire";
+  geste:
+    | "repos"
+    | "expliquer"
+    | "montrer"
+    | "reflechir"
+    | "feliciter"
+    | "rire"
+    | "saluer";
   emotion: "neutre" | "joie" | "tristesse" | "surprise";
   lignes: number[];
 }

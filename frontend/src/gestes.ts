@@ -183,7 +183,8 @@ export class Gestuelle {
         ? this.accorder(versions, voix)
         : { source: this.varier(versions), depart: 0 };
     const reste = extrait.source.duree - extrait.depart - FONDU;
-    const duree = Math.min(secondes, reste);
+    // « Bonjour » dure moins d'une seconde : le bras n'aurait pas le temps de se lever
+    const duree = nom === "saluer" ? reste : Math.min(secondes, reste);
     this.enCours.push({
       ...extrait,
       debut: maintenant,

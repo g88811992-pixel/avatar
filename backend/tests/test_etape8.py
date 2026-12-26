@@ -37,7 +37,9 @@ def test_le_llm_ne_connait_que_les_gestes_du_personnage(glb):
     assert noms == set(GESTES)
 
 
-@pytest.mark.parametrize("prompt", ["3_repondre_question", "5_reponse_finale"])
+@pytest.mark.parametrize(
+    "prompt", ["3_repondre_question", "5_reponse_finale", "7_converser"]
+)
 def test_le_llm_connait_le_sens_de_chaque_geste(prompt):
     assert set(SENS_GESTES) == set(GESTES) and set(SENS_EMOTIONS) == set(EMOTIONS)
     texte = charger_prompt(prompt)
@@ -53,6 +55,7 @@ def test_le_llm_connait_le_sens_de_chaque_geste(prompt):
         ("montrer", "surprise", [2], True, ("montrer", "surprise")),
         ("rire", "joie", [2], True, ("expliquer", "joie")),
         ("feliciter", "tristesse", [], False, ("feliciter", "joie")),
+        ("saluer", "joie", [], False, ("saluer", "joie")),
     ],
 )
 def test_geste_contradictoire_corrige(geste, emotion, lignes, code_affiche, attendu):
