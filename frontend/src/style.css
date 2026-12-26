@@ -53,7 +53,7 @@ ul {
 }
 
 header {
-  padding: 18px 24px 10px;
+  padding: 16px 24px;
 }
 
 h1 {
@@ -67,17 +67,19 @@ h2 {
   font-weight: 600;
 }
 
-/* Code */
+/* Code : mêmes gris que Visual Studio Code, autour du thème sombre de Monaco */
 
 .feuille {
   display: flex;
   flex: 1;
   flex-direction: column;
   min-height: 0;
+  background: #1e1e1e;
+  color: #e4e6e9;
 }
 
 .proposee {
-  border-top: 1px solid var(--trait);
+  border-top: 1px solid #3c3c3c;
 }
 
 .barre {
@@ -87,11 +89,12 @@ h2 {
   gap: 4px 16px;
   min-height: 56px;
   padding: 6px 24px;
+  background: #252526;
 }
 
 .avis {
   flex: 1;
-  color: var(--encre-douce);
+  color: #b4b9c0;
   font-size: 0.9375rem;
 }
 
@@ -102,12 +105,12 @@ h2 {
 
 /* Lignes désignées par le tuteur dans le code de l'étudiant */
 .ligne-en-cause {
-  background: rgb(255 212 59 / 32%);
+  background: rgb(255 212 59 / 20%);
 }
 
 .marge-en-cause {
   width: 4px !important;
-  background: #e0a800;
+  background: var(--jaune);
 }
 
 /* Boutons et champ de saisie */
@@ -141,18 +144,22 @@ button:disabled {
 }
 
 .discret {
-  border-color: var(--trait);
-  background: var(--papier);
-  color: var(--encre);
+  border-color: #55585c;
+  background: transparent;
+  color: inherit;
 }
 
 .discret:hover:enabled {
-  border-color: var(--bleu);
-  color: var(--bleu);
+  border-color: #8a8f96;
+  background: #37373a;
 }
 
 .discret:disabled {
-  color: var(--encre-douce);
+  color: #9da3ab;
+}
+
+.feuille :focus-visible {
+  outline-color: var(--jaune);
 }
 
 /* Professeur */
@@ -418,7 +425,7 @@ a {
   }
 
   header {
-    padding: 16px 16px 4px;
+    padding: 14px 16px;
   }
 
   .barre {
